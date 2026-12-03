@@ -63,6 +63,7 @@ export const importProfileRecord = z.object({
         'inflow',
         'outflow',
         'type',
+        'transferId',
         'payee',
         'note',
         'wallet',

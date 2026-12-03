@@ -1,7 +1,8 @@
+import { importProfileRecord } from '@repo/api'
 import type { Category, CategoryGroup, Transaction } from '@repo/core'
 import { describe, expect, it } from 'vitest'
 import { buildImport, defaultDecisions, undoImport } from './build.ts'
-import { guessColumns, headerKey, missingFields } from './columns.ts'
+import { columnFields, guessColumns, headerKey, missingFields } from './columns.ts'
 import { parseCsv } from './csv.ts'
 import { linkCategories, linkWallets, type PlanLedger, planRows, summarize } from './plan.ts'
 import { readRows } from './rows.ts'
@@ -111,6 +112,18 @@ describe('reading a CSV', () => {
 
   it('IMP-03: files with the same columns share a profile, whatever the case or accents', () => {
     expect(headerKey(['Fecha', 'Categoría'])).toBe(headerKey(['FECHA', 'categoria']))
+  })
+
+  it('IMP-03: every column the wizard can read can be remembered', () => {
+    // A column missing from the saved profile's schema made the import itself fail.
+    const profile = {
+      headerKey: 'a',
+      columns: [...columnFields],
+      dateOrder: 'ymd',
+      decimalMark: '.',
+      amountSign: 'negativeIsExpense',
+    }
+    expect(importProfileRecord.safeParse(profile).success).toBe(true)
   })
 
   it('IMP-08: reads dates in the order the file writes them', () => {
