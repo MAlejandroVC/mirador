@@ -1486,6 +1486,7 @@
       "newWallet": "New wallet",
       "new": "New",
       "balanceToday": "Balance today",
+      "balances": "Balances today",
       "owedToday": "Owed today",
       "walletsNote": "A new wallet’s balance today sets its opening balance, so it matches your bank from day one.",
       "categories": "Categories in the file",
