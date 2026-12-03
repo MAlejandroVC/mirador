@@ -1486,6 +1486,7 @@
       "newWallet": "Cartera nueva",
       "new": "Nueva",
       "balanceToday": "Saldo de hoy",
+      "balances": "Saldos de hoy",
       "owedToday": "Deuda de hoy",
       "walletsNote": "El saldo de hoy de una cartera nueva fija su saldo inicial, para que cuadre con tu banco desde el primer día.",
       "categories": "Categorías en el archivo",

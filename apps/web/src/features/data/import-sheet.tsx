@@ -13,17 +13,18 @@ import {
   type WalletLink,
 } from '@repo/import'
 import { useNavigate } from '@tanstack/react-router'
-import { type ReactNode, use, useEffect, useMemo, useState } from 'react'
+import { type ReactNode, use, useEffect, useId, useMemo, useState } from 'react'
 import { createPortal } from 'react-dom'
 import { useTranslation } from 'react-i18next'
 import { Alert } from '../../components/ui/alert'
 import { Amount } from '../../components/ui/amount'
 import { Button } from '../../components/ui/button'
 import { ChoiceRow } from '../../components/ui/choice-row'
-import { MoneyRow } from '../../components/ui/field-row'
+import { MoneyInput } from '../../components/ui/money-input'
 import { IconTile } from '../../components/ui/icon-tile'
 import { ArrowRightIcon, CheckIcon, FileTextIcon } from '../../components/ui/icons'
-import { List, ListButtonRow, ListRow } from '../../components/ui/list'
+import { List, ListButtonRow, ListRow, RowBody } from '../../components/ui/list'
+import { rowClass } from '../../components/ui/row'
 import { Sheet } from '../../components/ui/sheet'
 import { roundButton, SheetActionSlot } from '../../components/ui/sheet-action'
 import { formatShortDate, useMoney } from '../../lib/format'
@@ -31,7 +32,7 @@ import { CategoryPicker } from '../categories/category-picker'
 import { CategoryTile } from '../categories/category-tile'
 import { CurrencyChoice } from '../wallets/currency-choice'
 import { newId, type Ledger, useSaveRecords } from '../wallets/use-ledger'
-import { walletIconComponents } from '../wallets/wallet-look'
+import { presetLooks, walletIconComponents } from '../wallets/wallet-look'
 import {
   buildChanges,
   currencyOf,
@@ -552,17 +553,24 @@ function MatchStep({
   return (
     <>
       <List inset label={t('data.match.wallets')}>
-        {wallets.flatMap((link, index) => {
+        {wallets.map((link, index) => {
           const existing =
             link.target.kind === 'existing'
               ? ledger.wallets.find((wallet) => wallet.id === (link.target as { id: string }).id)
               : undefined
-          const icon = existing ? walletIconComponents[existing.icon] : walletIconComponents.wallet
-          const row = (
+          // A new wallet shows the look it will be made with (WAL-23).
+          const look =
+            existing ?? (link.target.kind === 'new' ? presetLooks[link.target.preset] : undefined)
+          return (
             <ListButtonRow
               key={`w${String(index)}`}
               tone="text"
-              leading={<IconTile icon={icon} {...(existing ? { color: existing.color } : {})} />}
+              leading={
+                <IconTile
+                  icon={walletIconComponents[look?.icon ?? 'wallet']}
+                  {...(look ? { color: look.color } : {})}
+                />
+              }
               title={link.name || t('data.match.allRows')}
               subtitle={t('data.rows', { count: link.rows })}
               trailing={
@@ -577,35 +585,45 @@ function MatchStep({
               }}
             />
           )
-          if (link.target.kind !== 'new') return [row]
-          const target = link.target
-          const owed = owes(target.preset)
-          return [
-            row,
-            <MoneyRow
-              key={`b${String(index)}`}
-              label={owed ? t('data.match.owedToday') : t('data.match.balanceToday')}
-              value={balances[index] ?? ''}
-              locale={money.locale}
-              decimals={fractionDigits(target.currency)}
-              suffix={target.currency === ledger.defaultCurrency ? undefined : target.currency}
-              placeholder="0"
-              onChange={(text) => {
-                setBalances({ ...balances, [index]: text })
-                const amount = parseAmount(text, target.currency, money.locale)
-                setWallet(index, {
-                  ...target,
-                  balanceToday: amount === null ? null : owed ? -amount : amount,
-                })
-              }}
-            />,
-          ]
         })}
       </List>
+
+      {/* WAL-05: each new wallet's balance today, in a section of its own so every
+          amount sits in the same row as its wallet's name (DL-CMP-09, DL-LAY-05). */}
       {wallets.some((link) => link.target.kind === 'new') && (
-        <p className="-mt-1.5 px-4 text-[0.8125rem] text-text-muted">
-          {t('data.match.walletsNote')}
-        </p>
+        <div className="flex flex-col gap-1.5">
+          <List inset label={t('data.match.balances')}>
+            {wallets.map((link, index) => {
+              if (link.target.kind !== 'new') return null
+              const target = link.target
+              const owed = owes(target.preset)
+              const look = presetLooks[target.preset]
+              return (
+                <BalanceRow
+                  key={`b${String(index)}`}
+                  leading={<IconTile icon={walletIconComponents[look.icon]} color={look.color} />}
+                  name={link.name || t('data.match.allRows')}
+                  hint={owed ? t('data.match.owedToday') : t('data.match.balanceToday')}
+                  value={balances[index] ?? ''}
+                  locale={money.locale}
+                  decimals={fractionDigits(target.currency)}
+                  {...(target.currency === ledger.defaultCurrency
+                    ? {}
+                    : { suffix: target.currency })}
+                  onChange={(text) => {
+                    setBalances({ ...balances, [index]: text })
+                    const amount = parseAmount(text, target.currency, money.locale)
+                    setWallet(index, {
+                      ...target,
+                      balanceToday: amount === null ? null : owed ? -amount : amount,
+                    })
+                  }}
+                />
+              )
+            })}
+          </List>
+          <p className="px-4 text-[0.8125rem] text-text-muted">{t('data.match.walletsNote')}</p>
+        </div>
       )}
 
       {categories.length > 0 && (
@@ -763,6 +781,58 @@ function MatchStep({
         }}
       />
     </>
+  )
+}
+
+/**
+ * DL-CMP-09, DL-CMP-07: a new wallet's balance as one row: its tile and name at the
+ * left with what to type under it, the amount typed at the right.
+ */
+function BalanceRow({
+  leading,
+  name,
+  hint,
+  value,
+  locale,
+  decimals,
+  suffix,
+  onChange,
+}: {
+  leading: ReactNode
+  name: string
+  hint: string
+  value: string
+  locale: string
+  decimals: number
+  suffix?: string
+  onChange: (value: string) => void
+}) {
+  const id = useId()
+  return (
+    <li className="group">
+      <div className={rowClass}>
+        <RowBody
+          leading={leading}
+          title={<label htmlFor={id}>{name}</label>}
+          subtitle={<span id={`${id}-hint`}>{hint}</span>}
+          trailing={
+            <span className="flex shrink-0 items-center gap-1.5">
+              <MoneyInput
+                id={id}
+                value={value}
+                onChange={onChange}
+                locale={locale}
+                decimals={decimals}
+                placeholder="0"
+                aria-describedby={`${id}-hint`}
+                className="min-h-11 text-[0.9375rem] text-text"
+              />
+              {suffix && <span className="text-[0.9375rem] text-text-muted">{suffix}</span>}
+            </span>
+          }
+        />
+      </div>
+    </li>
   )
 }
 
