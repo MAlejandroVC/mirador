@@ -1,7 +1,7 @@
 import type { Category, Transaction } from '@repo/core'
 import { describe, expect, it } from 'vitest'
 import { buildImport, defaultDecisions } from './build.ts'
-import { categorySuggester, linkWallets, type PlanLedger, planRows } from './plan.ts'
+import { categorySuggester, linkWallets, type PlanLedger, planRows, similarPayee } from './plan.ts'
 import { readRows } from './rows.ts'
 import { factNamed, findLabeled, readStatement, type TextPage, type TextWord } from './statement.ts'
 import { guessStatementColumns } from './statement-columns.ts'
@@ -251,5 +251,17 @@ describe('category suggestions', () => {
   it('IMP-23: a payee that only shares a filler word gets nothing', () => {
     const suggest = categorySuggester(ledger([bought]))
     expect(suggest('FARMACIA DEL CENTRO', -5_000)).toBeNull()
+  })
+})
+
+describe('payees', () => {
+  it('IMP-07, IMP-27: a shop written another way is the payee the person already has', () => {
+    const payees = [
+      { id: 'a', name: 'Farmacia Sol' },
+      { id: 'b', name: 'Farmacia Luna' },
+    ]
+    expect(similarPayee(payees, 'FARMACIAS SOL DEL CENTRO')?.id).toBe('a')
+    expect(similarPayee(payees, 'farmacia luna')?.id).toBe('b')
+    expect(similarPayee(payees, 'FARMACIA DEL AHORRO')).toBeNull()
   })
 })

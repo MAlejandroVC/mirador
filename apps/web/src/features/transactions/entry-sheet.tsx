@@ -82,7 +82,7 @@ import { InstallmentsFields } from './installments-fields'
 import { chosenMonths, initialInstallments, type InstallmentState } from './installments-state'
 import { WalletPicker } from './wallet-picker'
 import { PictureBar, type PictureState } from '../quick-add/picture-bar'
-import { nameKey } from '@repo/import'
+import { categorySuggester, similarPayee } from '@repo/import'
 
 /**
  * What the sheet is for: a new transaction, which may start filled in or repeating;
@@ -282,18 +282,20 @@ function EntryForm({
   const [pictured] = useState(() => {
     const name = picture?.phase === 'filled' ? picture.payeeName?.trim() : undefined
     if (!name || initial.payeeId) return null
-    const known = ledger.payees.find((item) => nameKey(item.name) === nameKey(name))
-    return known ? { payee: known, made: false } : { payee: { id: newId(), name }, made: true }
+    // "FARMACIAS SOL DEL CENTRO" on the ticket is the person's "Farmacia Sol".
+    const known = similarPayee(ledger.payees, name)
+    return known
+      ? { payee: known, made: false, name }
+      : { payee: { id: newId(), name }, made: true, name }
   })
   // CAT-20, TXN-15, TXN fields: the category, tags and payee. Tags and payees made here
   // are saved with the transaction, so cancelling leaves nothing behind (CAT-21).
   // CAT-05: one saved before categories existed opens as Uncategorized.
   const [categoryId, setCategoryId] = useState<string | null>(
-    initial.categoryId ??
-      // IMP-23: what this shop's transactions went under before.
-      (pictured && !pictured.made
-        ? payeeMemory(ledger.transactions, pictured.payee.id)?.categoryId
-        : undefined) ??
+    () =>
+      initial.categoryId ??
+      // IMP-23: what this shop, or one like it, went under before.
+      (pictured ? categorySuggester(ledger)(pictured.name, -1) : null) ??
       (mode.kind === 'edit'
         ? (ledger.categories.find((item) => item.systemKey === 'uncategorized')?.id ?? null)
         : null),

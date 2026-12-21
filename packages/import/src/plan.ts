@@ -526,6 +526,45 @@ export function payeeWords(name: string): string[] {
     .filter((word) => word.length >= 3 && !/\d/.test(word) && !fillerWords.has(word))
 }
 
+const same = (a: string, b: string) =>
+  a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)))
+
+/**
+ * How well two payee names match by their distinguishing words, 0 when they don't:
+ * every word of the shorter name is in the other, or both start with the same word
+ * and share one more. "Farmacias Sol del Centro" matches "Farmacia Sol".
+ */
+function nameMatch(a: readonly string[], b: readonly string[]): number {
+  if (a.length === 0 || b.length === 0) return 0
+  const shared = a.filter((word) => b.some((other) => same(word, other)))
+  const fewer = Math.min(a.length, b.length)
+  const first = same(a[0] ?? '', b[0] ?? '')
+  if (shared.length < fewer && !(first && shared.length >= Math.min(2, fewer))) return 0
+  return shared.length * 10 + (first ? 5 : 0)
+}
+
+/**
+ * IMP-07, IMP-27: the person's payee a name read from a picture or a statement most
+ * likely is: the one of the same name, else the best match by distinguishing words.
+ */
+export function similarPayee<T extends Payee>(payees: readonly T[], name: string): T | null {
+  const key = nameKey(name)
+  if (key === '') return null
+  const exact = payees.find((payee) => nameKey(payee.name) === key)
+  if (exact) return exact
+  const words = payeeWords(name)
+  let best: T | null = null
+  let bestScore = 0
+  for (const payee of payees) {
+    const score = nameMatch(payeeWords(payee.name), words)
+    if (score > bestScore) {
+      best = payee
+      bestScore = score
+    }
+  }
+  return best
+}
+
 // IMP-23: lines every statement uses for charges with a system category (CAT-05).
 const systemWords: [NonNullable<Category['systemKey']>, RegExp, 'expense' | 'income'][] = [
   ['interest', /\b(?:interes|intereses|interest|finance charge)\b/, 'expense'],
@@ -574,9 +613,6 @@ export function categorySuggester(ledger: PlanLedger) {
       category.systemKey && !category.archived ? [[category.systemKey, category.id] as const] : [],
     ),
   )
-  const same = (a: string, b: string) =>
-    a === b || (a.length >= 4 && b.length >= 4 && (a.startsWith(b) || b.startsWith(a)))
-
   return (payee: string, amount: number): string | null => {
     const kind = amount < 0 ? 'expense' : 'income'
     const key = nameKey(payee)
@@ -588,13 +624,8 @@ export function categorySuggester(ledger: PlanLedger) {
     let bestScore = 0
     if (words.length > 0)
       for (const entry of list) {
-        if (entry.words.length === 0) continue
-        const shared = entry.words.filter((word) => words.some((other) => same(word, other)))
-        // Every word of the shorter name, or the first word of both and one more.
-        const fewer = Math.min(entry.words.length, words.length)
-        const first = same(entry.words[0] ?? '', words[0] ?? '')
-        if (shared.length < fewer && !(first && shared.length >= Math.min(2, fewer))) continue
-        const score = shared.length * 10 + (first ? 5 : 0)
+        const score = nameMatch(entry.words, words)
+        if (score === 0) continue
         if (score > bestScore || (score === bestScore && best && entry.date > best.date)) {
           best = entry
           bestScore = score

@@ -27,7 +27,14 @@ import {
   type Tag,
   type Transaction,
 } from '@repo/core'
-import type { CategoryLink, PlanLedger, PlannedRow, WalletLink, WalletTarget } from './plan.ts'
+import {
+  type CategoryLink,
+  type PlanLedger,
+  type PlannedRow,
+  similarPayee,
+  type WalletLink,
+  type WalletTarget,
+} from './plan.ts'
 import { undoSettings } from './updates.ts'
 import { nameKey } from './values.ts'
 
@@ -194,6 +201,12 @@ export function buildImport(input: BuildInput): BuildResult {
     if (key === '') return undefined
     const known = payeeIds.get(key)
     if (known) return known
+    // IMP-27: "OXXO GDL 1234" is the person's "Oxxo", not a new payee.
+    const similar = similarPayee(ledger.payees, name)
+    if (similar) {
+      payeeIds.set(key, similar.id)
+      return similar.id
+    }
     const id = newId()
     payeeIds.set(key, id)
     created.push({

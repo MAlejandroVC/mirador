@@ -5,7 +5,8 @@ import { expose } from 'comlink'
 import detection from 'paddle-ocr-onnx-models/models/ch_PP-OCRv4_det_infer.onnx?url'
 import recognition from 'paddle-ocr-onnx-models/models/en_PP-OCRv4_rec.onnx?url'
 import { PaddleOcrService } from 'ppu-paddle-ocr/web'
-import dictionary from './dictionary.txt?url'
+// Never inlined: a data: address would be blocked by the app's connect-src policy.
+import dictionary from './dictionary.txt?url&no-inline'
 
 // IMP-05, IMP-07, IMP-11: text recognition on the person's own device, in a worker so
 // the screen stays responsive. A picture never leaves the browser: the models come
