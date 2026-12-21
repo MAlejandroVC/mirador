@@ -646,7 +646,7 @@ The dashboard is the home screen and answers four questions in one glance: am I 
 
 ## Epic 8: Quick add
 
-Quick add lets the user log an expense in under 10 seconds from a button that is on every screen of the app. It opens a short form with three options: take a picture, pick an image from the phone's photos, or enter it by hand. A picture of a purchase ticket or a bank notification goes through the import pipeline (IMP-07); later statement imports merge with these entries so nothing is counted twice (IMP-21). The app needs its server for everything else, but quick add also works without a connection: entries wait in a queue on the device and are sent once it is back online. A native home-screen widget is not in V1, because it needs native apps, which may come later.
+Quick add lets the user log an expense in under 10 seconds from a button that is on every screen of the app. It opens a short form with three options: take a picture, pick an image from the phone's photos, or enter it by hand. A picture of a purchase ticket or a bank notification goes through the import pipeline (IMP-07); later statement imports merge with these entries so nothing is counted twice (IMP-21). The app needs its server for everything else, but quick add also works without a connection: entries wait in a queue on the device and are sent once it is back online. A native home-screen widget is not in V1, because it needs native apps, which may come later; a widget made elsewhere, such as in another app, can still open quick add through a link.
 
 | ID | Requirement | Priority |
 |---|---|---|
@@ -661,6 +661,7 @@ Quick add lets the user log an expense in under 10 seconds from a button that is
 | WID-09 | While the device has no connection to the server, the app shall keep quick-add entries in a queue on the device, show them as pending, and send them when the connection returns. | Later |
 | WID-10 | When queued entries are sent, the server shall save each one exactly once, even if sending is retried. | Must |
 | WID-11 | Where a queued entry is a picture, the app shall run extraction once it reaches the server and then ask the user to confirm the result. | Later |
+| WID-12 | When the app is opened from a link that names a quick-add option (manual entry or a picture), the app shall open quick add on that option once the user is signed in and unlocked, and shall remove the option from the address so a reload doesn't open it again. | Should |
 
 ## Epic 9: Data export, import and backup
 

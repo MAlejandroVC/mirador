@@ -1,6 +1,7 @@
 import { configure, screen, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { noteQuickAddLaunch } from '../../features/quick-add/launch'
 import i18n from '../../lib/i18n'
 import { fakeVault, type FakeServer, renderApp, stubServer, unlockedVault } from '../../test-utils'
 
@@ -65,6 +66,20 @@ describe('app shell', () => {
 
     await user.click(within(sheet).getByRole('button', { name: 'Cancel' }))
     expect(sheet).not.toHaveAttribute('open')
+  })
+
+  it('WID-12: a link from a Home Screen widget opens quick add once the app is unlocked', async () => {
+    await i18n.changeLanguage('en')
+    const server: FakeServer = { signedIn: 'ana' }
+    stubServer(server)
+    window.history.replaceState(null, '', '/?add=manual')
+    noteQuickAddLaunch()
+    expect(window.location.search).toBe('')
+
+    renderApp('/', unlockedVault(server))
+
+    const sheet = await screen.findByRole('dialog', { name: 'New transaction' })
+    expect(sheet).toHaveAttribute('open')
   })
 
   it('Settings opens from the button at the top right', async () => {
