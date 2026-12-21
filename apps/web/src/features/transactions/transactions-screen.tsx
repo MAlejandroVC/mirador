@@ -19,6 +19,7 @@ import {
   type TransactionFilter,
   type TransactionSort,
 } from '@repo/core'
+import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AccountButton } from '../../components/shell'
@@ -49,9 +50,12 @@ import { SortSheet } from './sort-sheet'
 import { TransactionRow } from './transaction-row'
 import { useTransactionEditor } from './use-transaction-editor'
 import { useBack } from '../../components/shell/back'
+import { ViewSwitch } from '../analysis/view-switch'
 
 /** ANA-04: what a chart in Budget opens the list on: a period and one thing to filter by. */
 export interface TransactionsSearch {
+  /** ANA-41: Transactions › Analyze; the list when left out. */
+  view?: 'analyze'
   date?: string
   scope?: PeriodScope
   wallet?: string
@@ -93,6 +97,7 @@ export function TransactionsScreen({ search = {} }: { search?: TransactionsSearc
   const { t } = useTranslation()
   // DL-CMP-06: opened from another screen, a tab's page can pop back to it too.
   const back = useBack()
+  const navigate = useNavigate()
   const { data: ledger } = useLedger()
   const quickAdd = useQuickAdd()
   const editor = useTransactionEditor()
@@ -261,6 +266,14 @@ export function TransactionsScreen({ search = {} }: { search?: TransactionsSearc
 
   return (
     <Page title={t('nav.transactions')} back={back} actions={actions}>
+      {/* ANA-41: the list, or the trends behind it. */}
+      <ViewSwitch
+        value="overview"
+        onChange={(view) => {
+          if (view === 'analyze')
+            void navigate({ to: '/transactions', search: { view: 'analyze' }, replace: true })
+        }}
+      />
       {/* TXN-22: the period, with the ones before and after. */}
       <div className="flex items-center gap-1 rounded-2xl bg-surface p-1">
         <button

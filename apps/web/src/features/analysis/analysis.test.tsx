@@ -146,19 +146,21 @@ describe('spending analysis', () => {
       records: [cash, ...set.records, ...history(cash, set)],
     }
     stubServer(server)
-    renderApp('/budget?view=spending', unlockedVault(server))
+    renderApp('/transactions?view=analyze', unlockedVault(server))
 
     expect(await screen.findByText('Spent so far')).toBeVisible()
     // By March 15 a usual month had spent groceries ($1,000) and eating out ($200 to
     // $300, median $250), so $1,500 is $250 more than usual.
     expect(screen.getByText('$250.00 more than usual by Mar 15')).toBeVisible()
-    // BUD-70: a month never budgeted has no budget's pace to compare with.
+    // ANA-41: the budget's pace lives on Budget › Analyze, not here.
     expect(screen.queryByText(/budget’s pace/)).toBeNull()
     expect(screen.getByText('63%')).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Spending', pressed: true })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Analyze', pressed: true })).toBeVisible()
+    // ANA-11: the months before, against their average.
+    expect(screen.getByText('Spending by month')).toBeVisible()
     // The bigger questions are tiles that open their own screens.
-    expect(screen.getByRole('link', { name: /What can I cut\?/ })).toBeVisible()
     expect(screen.getByRole('link', { name: /When do I spend\?/ })).toBeVisible()
+    expect(screen.getByRole('link', { name: /Income and spending/ })).toBeVisible()
   })
 
   it('BUD-78: with a budget, the pace chart says how far spending is from the budget’s pace', async () => {
@@ -182,7 +184,7 @@ describe('spending analysis', () => {
       records: [cash, ...set.records, ...history(cash, set), march],
     }
     stubServer(server)
-    renderApp('/budget?view=spending', unlockedVault(server))
+    renderApp('/budget?view=analyze', unlockedVault(server))
 
     // The budget's pace spends the same every day: by the end of March 15 that is 15/31
     // of $1,250, $604.84, so $1,500 is $895.16 over it.
@@ -212,21 +214,18 @@ describe('spending analysis', () => {
       records: [cash, ...set.records, ...history(cash, set)],
     }
     stubServer(server)
-    renderApp('/budget?view=spending', unlockedVault(server))
+    renderApp('/transactions?view=analyze', unlockedVault(server))
 
-    // Four questions and the wide one, each opening a different screen.
+    // Two questions and the wide one, each opening a different screen; what is coming
+    // and what to cut moved to Budget › Analyze (ANA-41).
     const tile = await screen.findByRole('link', { name: /What changed\?/ })
     expect(within(tile).getByText('Groceries')).toBeVisible()
     // One purchase, as usual, at $1,500 instead of $1,000: the price went up.
     const sentence = '$500.00 above usual: about as many purchases, each costing more.'
     expect(within(tile).getByText(sentence)).toBeVisible()
-    for (const question of [
-      /When do I spend\?/,
-      /What's coming\?/,
-      /What can I cut\?/,
-      /Where is this going\?/,
-    ])
+    for (const question of [/When do I spend\?/, /Income and spending/])
       expect(screen.getByRole('link', { name: question })).toBeVisible()
+    expect(screen.queryByRole('link', { name: /What can I cut\?/ })).toBeNull()
     expect(screen.queryByRole('link', { name: /What repeats\?/ })).toBeNull()
     expect(screen.queryByRole('link', { name: /Who do I pay most\?/ })).toBeNull()
 
@@ -246,7 +245,7 @@ describe('spending analysis', () => {
       records: [cash, ...set.records, ...history(cash, set)],
     }
     stubServer(server)
-    renderApp('/budget?view=spending', unlockedVault(server))
+    renderApp('/transactions?view=analyze', unlockedVault(server))
 
     expect(await screen.findByText('Commitments, needs and wants')).toBeVisible()
     await user.click(screen.getByRole('link', { name: 'Choose what’s a need or a want' }))
@@ -267,7 +266,7 @@ describe('spending analysis', () => {
       records: [cash, ...set.records, ...history(cash, set)],
     }
     stubServer(server)
-    renderApp('/budget?view=spending', unlockedVault(server))
+    renderApp('/transactions?view=analyze', unlockedVault(server))
 
     await user.click(await screen.findByRole('link', { name: /Everyday/ }))
     expect(await screen.findByRole('heading', { name: 'Everyday', level: 1 })).toBeVisible()
@@ -276,7 +275,7 @@ describe('spending analysis', () => {
     await user.click(screen.getByRole('link', { name: 'See transactions' }))
     expect(await screen.findByRole('button', { name: 'Filter, 1 on' })).toBeVisible()
     expect(screen.getByText('2 transactions')).toBeVisible()
-    // DL-CMP-06: Transactions was pushed from the group, so back pops to it, then Budget.
+    // DL-CMP-06: Transactions was pushed from the group, so back pops to it, then Analyze.
     await user.click(screen.getByRole('button', { name: 'Back' }))
     expect(await screen.findByRole('heading', { name: 'Everyday', level: 1 })).toBeVisible()
     await user.click(screen.getByRole('button', { name: 'Back' }))
@@ -348,7 +347,7 @@ describe('spending analysis', () => {
     const server: FakeServer = { signedIn: 'ana', records: [...records] }
     stubServer(server)
     const fetches = vi.mocked(globalThis.fetch)
-    renderApp('/budget?view=spending', unlockedVault(server))
+    renderApp('/transactions?view=analyze', unlockedVault(server))
 
     await user.click(await screen.findByRole('link', { name: /When do I spend\?/ }))
     expect(await screen.findByRole('heading', { name: 'When do I spend?', level: 1 })).toBeVisible()
@@ -358,5 +357,101 @@ describe('spending analysis', () => {
       expect(url).toMatch(/^\/api\//)
     }
     expect(server.records).toHaveLength(records.length)
+  })
+
+  it('BUD-79: Budget › Analyze counts the months kept and the lines that go over most', async () => {
+    const cash = wallet('Cash')
+    const set = categories()
+    const locked = (start: string, eatingOut: number) => ({
+      id: newRecordId(),
+      revision: 1,
+      body: recordBody(monthBudgetRecordType, {
+        start,
+        targets: [
+          { line: set.groceries.id, amount: 100_000 },
+          { line: set.eatingOut.id, amount: eatingOut },
+        ].sort((a, b) => a.line.localeCompare(b.line)),
+        income: 400_000,
+        lockedAt: `${start}T09:00:00.000Z`,
+      }),
+    })
+    const server: FakeServer = {
+      signedIn: 'ana',
+      records: [
+        cash,
+        ...set.records,
+        ...history(cash, set),
+        locked('2026-01-01', 30_000),
+        locked('2026-02-01', 25_000),
+      ],
+    }
+    stubServer(server)
+    renderApp('/budget?view=analyze', unlockedVault(server))
+
+    // January spent $1,280 of $1,300; February $1,300 of $1,250. Months before January
+    // never had a budget, so they are never counted (BUD-74).
+    expect(await screen.findByText('1 of 2 months')).toBeVisible()
+    expect(screen.getByText('Under budget every month but February')).toBeVisible()
+    // Planned $2,700 and $2,750 left over; lived $2,720 and $2,700.
+    expect(screen.getByText('$30.00 less left over than planned since January')).toBeVisible()
+    const line = screen.getByRole('link', { name: /Eating out/ })
+    expect(within(line).getByText('Over in 1 of the last 2 months')).toBeVisible()
+    expect(screen.getByRole('link', { name: /What can I cut\?/ })).toBeVisible()
+    expect(screen.getByRole('link', { name: /What's coming\?/ })).toBeVisible()
+  })
+
+  it('BUD-74, BUD-79: without a month budgeted, Budget › Analyze judges nothing', async () => {
+    const cash = wallet('Cash')
+    const set = categories()
+    const server: FakeServer = {
+      signedIn: 'ana',
+      records: [cash, ...set.records, ...history(cash, set)],
+    }
+    stubServer(server)
+    renderApp('/budget?view=analyze', unlockedVault(server))
+
+    expect(await screen.findByText('No budget to look back on yet')).toBeVisible()
+    expect(screen.queryByText(/months$/)).toBeNull()
+  })
+
+  it('ANA-41, ANA-16, WAL-26: Wallets › Analyze shows net worth by month and how each wallet moved', async () => {
+    const user = userEvent.setup()
+    const cash = wallet('Cash')
+    const set = categories()
+    const server: FakeServer = {
+      signedIn: 'ana',
+      records: [cash, ...set.records, ...history(cash, set)],
+    }
+    stubServer(server)
+    renderApp('/wallets', unlockedVault(server))
+
+    await user.click(await screen.findByRole('button', { name: 'Analyze' }))
+    expect(await screen.findByText('Net worth by month')).toBeVisible()
+    // Cash had $2,800 at the end of September, its first month, and $19,000 now.
+    expect(screen.getByText(/^\$16,200\.00 more than at the end of/)).toBeVisible()
+    const row = screen.getByRole('link', { name: /Cash/ })
+    expect(within(row).getByText('Up $16,200.00')).toBeVisible()
+    expect(screen.getByText('Where it’s heading')).toBeVisible()
+
+    // The switch is kept in the address, so Overview brings the list back.
+    await user.click(screen.getByRole('button', { name: 'Overview' }))
+    expect(await screen.findByRole('button', { name: 'Add a wallet' })).toBeVisible()
+  })
+
+  it('ANA-41: Transactions switches to Analyze and back to the list', async () => {
+    const user = userEvent.setup()
+    const cash = wallet('Cash')
+    const set = categories()
+    const server: FakeServer = {
+      signedIn: 'ana',
+      records: [cash, ...set.records, ...history(cash, set)],
+    }
+    stubServer(server)
+    renderApp('/transactions', unlockedVault(server))
+
+    await user.click(await screen.findByRole('button', { name: 'Analyze' }))
+    expect(await screen.findByText('Spent so far')).toBeVisible()
+    await user.click(screen.getByRole('button', { name: 'Overview' }))
+    expect(await screen.findByText('2 transactions')).toBeVisible()
   })
 })

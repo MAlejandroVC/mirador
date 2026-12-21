@@ -593,6 +593,81 @@ export function planSplit(lines: readonly PlanLine[]): Record<Flexibility, numbe
   return split
 }
 
+/** BUD-79: one month that had a budget, against what it spent and earned. */
+export interface BudgetMonthResult {
+  period: Period
+  target: number
+  spent: number
+  /** BUD-12: the left over the budget planned: expected income minus every target. */
+  planned: number
+  /** What was really left over: income earned minus spent. */
+  leftOver: number
+  /** Spent no more than the budget in total. */
+  kept: boolean
+}
+
+/** BUD-79: how often one line went over its target. */
+export interface LineRecord {
+  key: string
+  categoryId: string
+  tagId: string | null
+  /** One per month counted, oldest first: true when the line went over. */
+  over: boolean[]
+  overCount: number
+}
+
+export interface BudgetTrends {
+  months: BudgetMonthResult[]
+  /** How many months kept to their budget. */
+  kept: number
+  /** Real left over minus the planned one, over every month counted. */
+  extra: number
+  /** Lines that went over at least once, the most often first. */
+  lines: LineRecord[]
+}
+
+/**
+ * BUD-79: how the months that had a budget went, oldest first. The caller passes only
+ * months that had a budget (BUD-74) and have ended, so no month counts before it is
+ * over. A line counts in a month only when it had a target or spent there.
+ */
+export function budgetTrends(months: readonly PlanMonth[]): BudgetTrends {
+  const ordered = [...months].sort((a, b) => a.period.start.localeCompare(b.period.start))
+  const results = ordered.map((month): BudgetMonthResult => ({
+    period: month.period,
+    target: month.target,
+    spent: month.spent,
+    planned: month.leftOver,
+    leftOver: month.earned - month.spent,
+    kept: month.spent <= month.target,
+  }))
+  const records = new Map<string, LineRecord>()
+  ordered.forEach((month, index) => {
+    for (const line of month.lines) {
+      const record = records.get(line.key) ?? {
+        key: line.key,
+        categoryId: line.categoryId,
+        tagId: line.tagId,
+        over: Array<boolean>(ordered.length).fill(false),
+        overCount: 0,
+      }
+      if (line.spent > line.target) {
+        record.over[index] = true
+        record.overCount += 1
+      }
+      records.set(line.key, record)
+    }
+  })
+  return {
+    months: results,
+    kept: results.filter((month) => month.kept).length,
+    extra: results.reduce((sum, month) => sum + month.leftOver - month.planned, 0),
+    lines: [...records.values()]
+      .filter((record) => record.overCount > 0)
+      .sort((a, b) => b.overCount - a.overCount || a.key.localeCompare(b.key)),
+  }
+}
+
 /** Days from `today` to the period's last day, today included. */
 export function daysLeft(period: Period, today: string): number {
   if (today > period.end) return 0

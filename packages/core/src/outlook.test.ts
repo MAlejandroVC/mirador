@@ -9,12 +9,13 @@ import {
   incomeAndSpending,
   incomeSources,
   netWorthHistory,
+  walletHistory,
   projection,
   seasons,
 } from './outlook.ts'
 import type { Recurring } from './recurring.ts'
 import type { Transaction } from './transactions.ts'
-import type { Wallet } from './wallets.ts'
+import type { Wallet, WalletPreset } from './wallets.ts'
 
 let next = 0
 function entry(fields: Partial<AnalysisEntry>): AnalysisEntry {
@@ -174,6 +175,38 @@ describe('looking ahead', () => {
     ]
     const history = netWorthHistory(wallets, transactions, context, '2026-10-10', 3)
     expect(history.map((point) => point.netWorth)).toEqual([10_000, 7000, 7000])
+  })
+
+  it('WAL-26: each wallet’s balance at the end of each month, and how much it moved', () => {
+    const base = {
+      preset: 'checking' as WalletPreset,
+      currency: 'MXN',
+      active: true,
+      inNetWorth: true,
+      inBudget: true,
+    }
+    const wallets: Wallet[] = [
+      { ...base, id: 'cash', name: 'Cash', features: [] },
+      { ...base, id: 'card', name: 'Card', preset: 'creditCard', features: ['creditLimit'] },
+    ]
+    const transactions: Transaction[] = [
+      { id: 'a', kind: 'openingBalance', walletId: 'cash', date: '2026-08-01', amount: 10_000 },
+      { id: 'b', kind: 'expense', walletId: 'card', date: '2026-09-15', amount: -3000 },
+      {
+        id: 'c',
+        kind: 'transfer',
+        walletId: 'cash',
+        toWalletId: 'card',
+        date: '2026-10-05',
+        amount: -2000,
+        toAmount: 2000,
+      },
+    ]
+    const history = walletHistory(wallets, transactions, '2026-10-10', 3)
+    expect(history).toEqual([
+      { walletId: 'cash', balances: [10_000, 10_000, 8000], change: -2000 },
+      { walletId: 'card', balances: [0, -3000, -1000], change: -1000 },
+    ])
   })
 
   it('ANA-15, ANA-25: income sources with their steadiness, and income against spending', () => {

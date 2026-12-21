@@ -14,8 +14,18 @@ export interface SampleNames {
   tag: (key: string) => string
 }
 
-/** The wallets the sample makes and what each holds on the day it is added. */
-export const sampleBalances = { checking: 24_850, cash: 1_320, creditCard: -6_480, savings: 52_000 }
+/**
+ * The wallets the sample makes and what each holds on the day it is added. Each opening
+ * balance is worked out backwards from these, so they fit the rows below: the card is
+ * paid in full each month and most of what is left goes to savings, so checking stays
+ * steady and every wallet's history looks like a real person's (WAL-26).
+ */
+export const sampleBalances = {
+  checking: 24_850,
+  cash: 1_320,
+  creditCard: -6_480,
+  savings: 193_000,
+}
 
 // A small, fixed pseudo-random sequence, so the sample is the same every time.
 function random(seed: number) {
@@ -32,6 +42,8 @@ export function sampleRows(today: string, names: SampleNames, currency: string):
   const between = (low: number, high: number) =>
     Math.round((low + next() * (high - low)) * 100) / 100
   const rows: ImportRow[] = []
+  // What went on the card each month, so the next month's payment covers it.
+  const charged = new Map<string, number>()
   const add = (
     date: string,
     wallet: keyof typeof sampleBalances,
@@ -42,6 +54,8 @@ export function sampleRows(today: string, names: SampleNames, currency: string):
     extra: Partial<ImportRow> = {},
   ) => {
     if (date > today) return
+    if (wallet === 'creditCard' && amount < 0 && !extra.transfer)
+      charged.set(date.slice(0, 7), (charged.get(date.slice(0, 7)) ?? 0) - amount)
     rows.push({
       line: rows.length + 2,
       date,
@@ -161,10 +175,11 @@ export function sampleRows(today: string, names: SampleNames, currency: string):
         tags: [names.tag('trip')],
       })
     }
-    // Moving money: paying the card, saving, taking out cash.
-    transfer(day(month, 16), 'checking', 'creditCard', between(9_000, 13_000))
-    transfer(day(month, 16), 'checking', 'savings', 3_000)
-    transfer(day(month, 4), 'checking', 'cash', 1_000)
+    // Moving money: paying last month's card statement in full, saving, taking out cash.
+    const statement = charged.get(addMonths(month, -1).slice(0, 7))
+    transfer(day(month, 16), 'checking', 'creditCard', statement ?? between(11_000, 13_000))
+    transfer(day(month, 16), 'checking', 'savings', 12_500)
+    transfer(day(month, 4), 'checking', 'cash', 1_200)
   }
   // Once in a while, a refund.
   add(addDays(today, -40), 'creditCard', 450, 'income', 'refunds', 'Tienda Centro')

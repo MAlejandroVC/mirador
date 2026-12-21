@@ -529,7 +529,7 @@ Full-width buttons are 50 px tall; any button is at least 44 px. A destructive b
 
 **DL-CMP-10** **Switches and checks.** A single option that is on or off, such as "Leave out of the budget" or a wallet's features, is the iOS switch: a `brand` track when on, a soft gray one when off, and a white knob that slides across. It is a switch whether it takes effect at once or with the form's Save, as in iOS's own New Event sheet. A check mark in `brand` is only for picking from a list: one item (the sort order, a category) or several (the tags on a transaction, the types in a filter).
 
-**DL-CMP-11** **Segmented control.** Two to five equal options that switch a mode or a view, such as Expense, Income and Transfer. More than five becomes a list. The selected option sits on `thumb`: `surface` in light mode, and in dark mode `surface` mixed with 24% `text`, so it stands out from the track as in iOS.
+**DL-CMP-11** **Segmented control.** Two to five equal options that switch a mode or a view, such as Expense, Income and Transfer. More than five becomes a list. The selected option sits on `thumb`: `surface` in light mode, and in dark mode `surface` mixed with 24% `text`, so it stands out from the track as in iOS. Transactions, Budget and Wallets open with one under the large title, Overview | Analyze (ANA-41): Overview is the tab itself, and Analyze its trends, in the same order everywhere: the hero, the strip of figures, the charts, then the rows and the question tiles.
 
 **DL-CMP-12** **Action sheet.** Confirms a destructive or irreversible step. It slides up, states the consequence in one sentence, and offers the destructive action in `danger` with Cancel set apart below it.
 

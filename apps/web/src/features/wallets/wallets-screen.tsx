@@ -1,5 +1,6 @@
 import type { WalletPreset } from '@repo/api'
 import { missingRates, netWorth, toCalendarDate, walletBalances } from '@repo/core'
+import { useNavigate } from '@tanstack/react-router'
 import { useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { AccountButton } from '../../components/shell'
@@ -18,16 +19,24 @@ import { balanceEntries, type LedgerWallet, useLedger } from './use-ledger'
 import { presetLooks, walletIconComponents } from './wallet-look'
 import { WalletSheet } from './wallet-sheet'
 import { useBack } from '../../components/shell/back'
+import { ViewSwitch } from '../analysis/view-switch'
+import { WalletsAnalyzeView } from './analyze-view'
 
 type View = 'wallets' | 'types'
 
+export interface WalletsSearch {
+  /** ANA-41: Wallets › Analyze; the list of wallets when left out. */
+  view?: 'analyze'
+}
+
 // Epic 1: every wallet and its balance in one place, with net worth on top (WAL-20)
 // and what I have and what I owe spread by wallet or by type (WAL-21), as drawn in
-// docs/design-language.html.
-export function WalletsScreen() {
+// docs/design-language.html. Analyze shows how they moved over the year (ANA-41).
+export function WalletsScreen({ search = {} }: { search?: WalletsSearch }) {
   const { t } = useTranslation()
   // DL-CMP-06: opened from another screen, a tab's page can pop back to it too.
   const back = useBack()
+  const navigate = useNavigate()
   const { data: ledger } = useLedger()
   const [adding, setAdding] = useState(false)
   const [view, setView] = useState<View>('wallets')
@@ -70,6 +79,26 @@ export function WalletsScreen() {
           {t('wallets.empty.body')}
         </EmptyState>
         {sheet}
+      </Page>
+    )
+
+  const switcher = (
+    <ViewSwitch
+      value={search.view === 'analyze' ? 'analyze' : 'overview'}
+      onChange={(view) => {
+        void navigate({
+          to: '/wallets',
+          search: view === 'analyze' ? { view: 'analyze' } : {},
+          replace: true,
+        })
+      }}
+    />
+  )
+  if (search.view === 'analyze')
+    return (
+      <Page title={t('nav.wallets')} back={back} actions={<AccountButton />}>
+        {switcher}
+        <WalletsAnalyzeView ledger={ledger} />
       </Page>
     )
 
@@ -160,6 +189,7 @@ export function WalletsScreen() {
 
   return (
     <Page title={t('nav.wallets')} back={back} actions={<AccountButton />}>
+      {switcher}
       <HeroCard
         label={t('wallets.netWorth')}
         amount={<Amount parts={money.parts(net)} label={money.text(net)} size="hero" tone="hero" />}

@@ -707,7 +707,38 @@
     },
     "default": "Predeterminada",
     "withoutRate_one": "{{count}} sin tipo de cambio",
-    "withoutRate_other": "{{count}} sin tipo de cambio"
+    "withoutRate_other": "{{count}} sin tipo de cambio",
+    "analyze": {
+      "liquid": "Disponible ya",
+      "hero": {
+        "new": "Las tendencias aparecen tras un mes de historial",
+        "same": "Igual que al cierre de {{month}}",
+        "more": "{{amount}} más que al cierre de {{month}}",
+        "less": "{{amount}} menos que al cierre de {{month}}"
+      },
+      "netWorth": {
+        "title": "Patrimonio por mes",
+        "ups_one": "Subió en 1 de los últimos {{months}} meses",
+        "ups_other": "Subió en {{count}} de los últimos {{months}} meses"
+      },
+      "moved": {
+        "title": "Cómo se movió cada cartera",
+        "none": "Sin cambio",
+        "up": "Subió {{amount}}",
+        "down": "Bajó {{amount}}",
+        "oweLess": "Debes {{amount}} menos",
+        "oweMore": "Debes {{amount}} más"
+      },
+      "owe": {
+        "title": "Lo que debes",
+        "same": "Igual que al inicio",
+        "less": "{{amount}} menos que en {{month}}",
+        "more": "{{amount}} más que en {{month}}"
+      },
+      "ahead": {
+        "title": "Hacia dónde va"
+      }
+    }
   },
   "transactions": {
     "types": {
@@ -1602,11 +1633,6 @@
     }
   },
   "analysis": {
-    "sides": {
-      "label": "Vista del presupuesto",
-      "plan": "Plan",
-      "spending": "Gastos"
-    },
     "empty": {
       "title": "Aún no hay nada que revisar",
       "body": "Cuando registres lo que gastas, aquí verás a dónde se va el dinero, cómo va este mes contra uno normal y qué lo mueve."
@@ -1708,10 +1734,9 @@
         "detail_one": "al mes, en una categoría donde ya gastaste menos",
         "detail_other": "al mes, en {{count}} categorías donde ya gastaste menos"
       },
-      "trends": {
-        "question": "¿A dónde voy?",
-        "detail": "de patrimonio en un año, a tu ritmo habitual",
-        "now": "de patrimonio hoy"
+      "flows": {
+        "question": "Ingresos y gastos",
+        "detail": "te sobra en un mes habitual"
       }
     },
     "weekdaysPlural": {
@@ -1790,8 +1815,8 @@
       "setAside": "Apartar {{amount}} al mes los cubre."
     },
     "trends": {
-      "title": "¿A dónde voy?",
-      "description": "Mes a mes: tus gastos, tus ingresos y hacia dónde va tu patrimonio.",
+      "title": "Ingresos y gastos",
+      "description": "Mes a mes: lo que entró, lo que salió y de dónde vienen tus ingresos.",
       "spending": "Gastos por mes",
       "monthValue": "{{month}}: {{amount}}",
       "average": "En promedio {{amount}} al mes.",
@@ -1861,7 +1886,12 @@
       "perYear": "{{amount}} al año",
       "transactions": "Ver transacciones"
     },
-    "other": "Otros"
+    "other": "Otros",
+    "views": {
+      "label": "Vista",
+      "overview": "Resumen",
+      "analyze": "Análisis"
+    }
   },
   "budget": {
     "review": {
@@ -2317,6 +2347,46 @@
       "only_one": "{{date}} · la única ahí el mes pasado",
       "only_other": "{{date}} · la única ahí en {{count}} meses",
       "large": "{{date}} · más de 3 veces tu habitual de {{amount}}"
+    },
+    "analyze": {
+      "empty": {
+        "title": "Aún no hay presupuesto que revisar",
+        "body": "Cuando termine un mes con presupuesto, aquí verás cómo te fue: qué cumpliste, qué se pasó y cómo te sobró frente al plan."
+      },
+      "hero": {
+        "label": "Cumpliste el presupuesto",
+        "kept_one": "{{kept}} de {{count}} mes",
+        "kept_other": "{{kept}} de {{count}} meses",
+        "onPlan": "Te sobró justo lo planeado",
+        "more": "Te sobraron {{amount}} más de lo planeado desde {{month}}",
+        "less": "Te sobraron {{amount}} menos de lo planeado desde {{month}}",
+        "firstMonth": "Primer mes",
+        "firstMonthLine": "Cuando termine este mes, aquí verás cómo te fue"
+      },
+      "strip": {
+        "leftOver": "Te sobró",
+        "planned": "Planeado",
+        "goals": "A metas",
+        "budgeted": "Presupuestado"
+      },
+      "months": {
+        "title": "Presupuesto y gastos",
+        "column": "{{month}}: gastaste {{spent}} de un presupuesto de {{budget}}",
+        "allKept": "Dentro del presupuesto todos los meses",
+        "noneKept": "Arriba del presupuesto todos los meses",
+        "allBut": "Dentro del presupuesto todos los meses menos {{month}}",
+        "some_one": "Arriba del presupuesto en 1 de {{months}} meses",
+        "some_other": "Arriba del presupuesto en {{count}} de {{months}} meses"
+      },
+      "pace": {
+        "title": "{{month}} hasta hoy",
+        "label": "Gastado hasta hoy, {{spent}}, frente a un ritmo parejo hacia un presupuesto de {{budget}}."
+      },
+      "lines": {
+        "title": "Lo más difícil de cumplir",
+        "over_one": "Se pasó en 1 de los últimos {{months}} meses",
+        "over_other": "Se pasó en {{count}} de los últimos {{months}} meses"
+      }
     }
   }
 }
