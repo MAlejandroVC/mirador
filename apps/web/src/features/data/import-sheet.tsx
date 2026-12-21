@@ -1,4 +1,4 @@
-import { walletPresets } from '@repo/api'
+import { importProfileRecordType, transactionRecordType, walletPresets } from '@repo/api'
 import { fractionDigits, mainCurrency, parseAmount, rateInUse, toCalendarDate } from '@repo/core'
 import {
   type CategoryLink,
@@ -7,10 +7,12 @@ import {
   columnFields,
   defaultDecisions,
   type Decisions,
+  guessStatementColumns,
   missingFields,
   type PlannedRow,
   summarize,
   type WalletLink,
+  type WalletUpdate,
 } from '@repo/import'
 import { useNavigate } from '@tanstack/react-router'
 import { type ReactNode, use, useEffect, useMemo, useState } from 'react'
@@ -22,7 +24,13 @@ import { Button } from '../../components/ui/button'
 import { ChoiceRow } from '../../components/ui/choice-row'
 import { MoneyRow } from '../../components/ui/field-row'
 import { IconTile } from '../../components/ui/icon-tile'
-import { ArrowRightIcon, CheckIcon, FileTextIcon } from '../../components/ui/icons'
+import {
+  ArrowRightIcon,
+  CheckIcon,
+  FilePdfIcon,
+  FileTextIcon,
+  ImageIcon,
+} from '../../components/ui/icons'
 import { List, ListButtonRow, ListRow } from '../../components/ui/list'
 import { Sheet } from '../../components/ui/sheet'
 import { roundButton, SheetActionSlot } from '../../components/ui/sheet-action'
@@ -33,15 +41,26 @@ import { CurrencyChoice } from '../wallets/currency-choice'
 import { newId, type Ledger, useSaveRecords } from '../wallets/use-ledger'
 import { walletIconComponents } from '../wallets/wallet-look'
 import {
+  addRow,
   buildChanges,
   currencyOf,
+  type FactLabels,
   fallbackWallet,
+  type Fixes,
   type ImportFile,
+  isStatement,
+  learnedFacts,
   links,
   owes,
   plan,
   startingSettings,
+  updatesFor,
+  withFact,
 } from './import-model'
+import { ReadingStep } from './reading-step'
+import { BalanceCheck, CheckSection } from './review-check'
+import { samePayeeLines } from './statement-model'
+import { StatementReview } from './statement-review'
 
 // IMP-01 to IMP-34, DAT-12: importing a CSV in three steps in one sheet: what each
 // column holds, where its wallets and categories go, then a review that asks only about
@@ -59,28 +78,77 @@ export interface ImportDone {
   wallets: number
 }
 
+/** IMP-40: a statement's import, done: where it went and what it added. */
+export interface StatementDone {
+  batchId: string
+  walletId: string | null
+  imported: number
+  transactionIds: string[]
+}
+
 export function ImportSheet({
   file,
+  reading = null,
   ledger,
+  onRead,
   onClose,
   onUndo,
+  onReceipt,
+  onImported,
 }: {
   file: ImportFile | null
+  /** IMP-04, IMP-05: PDFs and pictures to read first. */
+  reading?: { files: File[]; fingerprint: string } | null
   ledger: Ledger
+  onRead?: (file: ImportFile) => void
   onClose: () => void
   onUndo: (batchId: string) => void
+  /** IMP-41: a receipt among a statement's files, to add with quick add. */
+  onReceipt?: (file: File) => void
+  /** IMP-40: a statement imported; the wallet it went into shows what came in. */
+  onImported?: (done: StatementDone) => void
 }) {
   const { t } = useTranslation()
   const [step, setStep] = useState<Step>('columns')
   const [back, setBack] = useState<(() => void) | null>(null)
+  const [walletId, setWalletId] = useState(() => fallbackWallet(ledger, null))
+  const statement = file !== null && isStatement(file)
   return (
     <Sheet
-      open={file !== null}
-      title={t(`data.steps.${step}`)}
+      open={file !== null || reading !== null}
+      title={file === null && reading ? t('data.steps.statement') : t(`data.steps.${step}`)}
       cancelLabel={t('nav.cancel')}
       {...(back ? { back: { label: t('nav.back'), onClick: back } } : {})}
+      // DL-LAY-06: the statement review shows the list beside the statement.
+      wide={statement && step === 'review'}
       onClose={onClose}
     >
+      {file === null && reading && onRead && (
+        <>
+          <p className="-mt-2.5 text-center text-xs text-text-muted">
+            {t('data.steps.statementCount', { step: 1 })}
+          </p>
+          <ReadingStep
+            files={reading.files}
+            fingerprint={reading.fingerprint}
+            ledger={ledger}
+            walletId={walletId}
+            onWallet={setWalletId}
+            onRead={(read) => {
+              onRead({ ...read, ...(walletId ? { walletId } : {}) })
+            }}
+            {...(onReceipt
+              ? {
+                  onReceipt,
+                  onOnlyReceipt: (picture: File) => {
+                    onClose()
+                    onReceipt(picture)
+                  },
+                }
+              : {})}
+          />
+        </>
+      )}
       {file && (
         <ImportFlow
           key={file.fingerprint}
@@ -92,6 +160,7 @@ export function ImportSheet({
           }}
           onClose={onClose}
           onUndo={onUndo}
+          {...(onImported ? { onImported } : {})}
         />
       )}
     </Sheet>
@@ -99,34 +168,57 @@ export function ImportSheet({
 }
 
 function ImportFlow({
-  file,
+  file: opened,
   ledger,
   onStep,
   onClose,
   onUndo,
+  onImported,
 }: {
   file: ImportFile
   ledger: Ledger
   onStep: (step: Step, back: (() => void) | null) => void
   onClose: () => void
   onUndo: (batchId: string) => void
+  onImported?: (done: StatementDone) => void
 }) {
   const { t } = useTranslation()
   // The ledger changes while saving; the flow keeps the settings it started with.
-  const [start] = useState(() => startingSettings(file, ledger))
+  const [start] = useState(() => startingSettings(opened, ledger))
+  // IMP-40: rows drawn on the statement join the file as it is reviewed. IMP-14: the
+  // totals and dates the person showed on an earlier statement are found again.
+  const [file, setFile] = useState(() =>
+    isStatement(opened)
+      ? learnedFacts(opened, start.factLabels, {
+          year: new Date().getFullYear(),
+          order: start.settings.dateOrder,
+        })
+      : opened,
+  )
+  const [factLabels, setFactLabels] = useState<FactLabels>(start.factLabels)
+  const statement = isStatement(file)
   const [settings, setSettings] = useState<ColumnSettings>(start.settings)
   const [remember, setRemember] = useState(true)
-  const [step, setStepState] = useState<Step>(start.profileId ? 'match' : 'columns')
+  const [remembered, setRemembered] = useState(start.profileId !== null)
+  const [walletId] = useState(() => fallbackWallet(ledger, opened.walletId ?? start.walletId))
+  const [linked, setLinked] = useState(() =>
+    start.profileId || statement ? links(opened, start.settings, ledger, walletId) : null,
+  )
+  // IMP-01, IMP-40: a statement goes straight to its review once its wallet is known.
+  const allKnown = linked?.wallets.every((link) => link.target.kind === 'existing') ?? false
+  const [step, setStepState] = useState<Step>(
+    statement ? (allKnown ? 'review' : 'match') : start.profileId ? 'match' : 'columns',
+  )
   const setStep = (next: Step) => {
     setStepState(next)
     onStep(next, backFrom(next))
   }
   const backFrom = (from: Step): (() => void) | null =>
-    from === 'match'
+    from === 'match' && !statement
       ? () => {
           setStep('columns')
         }
-      : from === 'review'
+      : from === 'review' && !(statement && allKnown)
         ? () => {
             setStep('match')
           }
@@ -137,20 +229,34 @@ function ImportFlow({
     // Once, for the step the flow opens on; later steps report themselves.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
-  const [walletId] = useState(() => fallbackWallet(ledger, start.walletId))
-  const [linked, setLinked] = useState(() =>
-    start.profileId ? links(file, start.settings, ledger, walletId) : null,
+  const [fixes, setFixes] = useState<Fixes>(new Map())
+  const [decisions, setDecisions] = useState<Decisions | null>(() =>
+    statement && linked && allKnown
+      ? defaultDecisions(plan(opened, start.settings, ledger, linked.wallets))
+      : null,
   )
-  const [decisions, setDecisions] = useState<Decisions | null>(null)
   const [missing, setMissing] = useState<string[]>([])
   const [done, setDone] = useState<ImportDone | null>(null)
+  // IMP-39: the wallet changes the person turned off, by what they change.
+  const [kept, setKept] = useState<ReadonlySet<string>>(new Set())
   // SYS-01, SYS-04: the currency of imported wallets that totals can't count yet.
   const [otherCurrency, setOtherCurrency] = useState<string | null>(null)
   const save = useSaveRecords()
 
   const planned = useMemo(
-    () => (linked ? plan(file, settings, ledger, linked.wallets) : []),
-    [file, settings, ledger, linked],
+    () => (linked ? plan(file, settings, ledger, linked.wallets, fixes) : []),
+    [file, settings, ledger, linked, fixes],
+  )
+  const reviewWallet =
+    linked?.wallets[0]?.target.kind === 'existing' ? linked.wallets[0].target.id : walletId
+  const updates = useMemo(
+    () => updatesFor(file, ledger, reviewWallet, planned, settings),
+    [file, ledger, reviewWallet, planned, settings],
+  )
+  const keyOf = (update: WalletUpdate) =>
+    update.kind === 'recurring' ? update.recurringId : update.kind
+  const chosen = new Set(
+    updates.flatMap((update, index) => (kept.has(keyOf(update)) ? [] : [index])),
   )
 
   const toMatch = () => {
@@ -161,29 +267,40 @@ function ImportFlow({
     setStep('match')
   }
   const toReview = () => {
-    setDecisions(defaultDecisions(plan(file, settings, ledger, linked?.wallets ?? [])))
+    setDecisions(defaultDecisions(plan(file, settings, ledger, linked?.wallets ?? [], fixes)))
     setStep('review')
   }
   const commit = () => {
     if (!linked || !decisions) return
+    const existing = linked.wallets.find((w) => w.name === '')?.target
     const { changes, batch, batchId } = buildChanges({
       planned,
       wallets: linked.wallets,
       categories: linked.categories,
       decisions,
       ledger,
-      file: { name: file.name, fingerprint: file.fingerprint, source: 'csv' },
+      file: {
+        name: file.name,
+        fingerprint: file.fingerprint,
+        source: statement ? 'statement' : 'csv',
+      },
       names: { wallet: t('data.match.importedName'), group: t('data.match.importedName') },
       ...(remember
         ? {
             profile: {
-              id: start.profileId,
+              id: start.profileId && remembered ? start.profileId : null,
               header: file.table.header,
               settings,
-              walletId:
-                linked.wallets.find((w) => w.name === '')?.target.kind === 'existing'
-                  ? (linked.wallets.find((w) => w.name === '')?.target as { id: string }).id
-                  : null,
+              walletId: existing?.kind === 'existing' ? existing.id : null,
+              facts: factLabels,
+            },
+          }
+        : {}),
+      ...(statement && reviewWallet
+        ? {
+            updates: {
+              list: updates.filter((_, index) => chosen.has(index)),
+              walletId: reviewWallet,
             },
           }
         : {}),
@@ -191,6 +308,17 @@ function ImportFlow({
     })
     save.mutate(changes, {
       onSuccess: () => {
+        if (statement && onImported) {
+          onImported({
+            batchId,
+            walletId: reviewWallet,
+            imported: batch.imported,
+            transactionIds: changes
+              .filter((change) => change.body.type === transactionRecordType)
+              .map((change) => change.id),
+          })
+          return
+        }
         setDone({
           batchId,
           imported: batch.imported,
@@ -220,10 +348,24 @@ function ImportFlow({
       },
     })
   }
+  // IMP-23: a category picked for a row goes to the same payee's other rows too.
+  // Updates go through the latest decisions, as a sheet may set several at once.
+  const setCategory = (line: number, categoryId: string | null) => {
+    if (!categoryId) return
+    setDecisions((current) => {
+      if (!current) return current
+      const categories = new Map(current.categories)
+      for (const other of samePayeeLines(planned, line, categories))
+        categories.set(other, categoryId)
+      categories.set(line, categoryId)
+      return { ...current, categories }
+    })
+  }
 
   return (
     <StepBar
       step={step}
+      statement={statement}
       onNext={step === 'columns' ? toMatch : step === 'match' ? toReview : undefined}
     >
       {step === 'columns' && (
@@ -252,10 +394,73 @@ function ImportFlow({
           }}
         />
       )}
-      {step === 'review' && linked && decisions && (
+      {step === 'review' && linked && decisions && isStatement(file) && (
+        <StatementReview
+          ledger={ledger}
+          file={file}
+          settings={settings}
+          remembered={remembered}
+          planned={planned}
+          wallets={linked.wallets}
+          categories={linked.categories}
+          walletId={reviewWallet}
+          decisions={decisions}
+          fixes={fixes}
+          updates={updates}
+          chosen={chosen}
+          saving={save.isPending}
+          failed={save.isError}
+          onDecisions={setDecisions}
+          onFix={(line, fix, categoryId) => {
+            setFixes(new Map([...fixes, [line, fix]]))
+            setCategory(line, categoryId)
+          }}
+          onAddRow={(page, box, fix, categoryId) => {
+            if (!isStatement(file)) return
+            const added = addRow(file, page, box, {
+              date: fix.date,
+              payee: fix.payee ?? '',
+              amount: String(Math.abs(fix.amount)),
+            })
+            setFile(added.file)
+            setFixes(new Map([...fixes, [added.line, fix]]))
+            setCategory(added.line, categoryId)
+          }}
+          onFact={(key, fact, label) => {
+            if (!isStatement(file)) return
+            setFile(withFact(file, key, fact))
+            // IMP-14: the words beside the value, to find it on the next statement.
+            const words = label.trim()
+            if (/[a-zA-Z]{3}/.test(words)) setFactLabels({ ...factLabels, [key]: words })
+          }}
+          onSettings={setSettings}
+          onForget={() => {
+            // IMP-14: forgotten here and on every device; this import reads it afresh.
+            if (start.profileId && remembered)
+              save.mutate([
+                { id: start.profileId, body: { deleted: true, type: importProfileRecordType } },
+              ])
+            setRemembered(false)
+            setRemember(false)
+            if (isStatement(file)) setSettings(guessStatementColumns(file.table))
+          }}
+          onChosen={(next) => {
+            setKept(
+              new Set(updates.flatMap((update, index) => (next.has(index) ? [] : [keyOf(update)]))),
+            )
+          }}
+          onImport={commit}
+        />
+      )}
+      {step === 'review' && linked && decisions && !isStatement(file) && (
         <ReviewStep
           ledger={ledger}
+          file={file}
+          settings={settings}
           planned={planned}
+          onFix={(line, fix) => {
+            setFixes(new Map([...fixes, [line, fix]]))
+          }}
           wallets={linked.wallets}
           decisions={decisions}
           saving={save.isPending}
@@ -291,16 +496,21 @@ function ImportFlow({
  */
 function StepBar({
   step,
+  statement,
   onNext,
   children,
 }: {
   step: Step
+  /** IMP-40: a statement has two steps: its files, then its review. */
+  statement: boolean
   onNext: (() => void) | undefined
   children: ReactNode
 }) {
   const { t } = useTranslation()
   const slot = use(SheetActionSlot)
-  const number = { columns: 1, match: 2, review: 3, done: 3 }[step]
+  const number = statement
+    ? { columns: 1, match: 1, review: 2, done: 2 }[step]
+    : { columns: 1, match: 2, review: 3, done: 3 }[step]
   return (
     <>
       {slot &&
@@ -318,7 +528,9 @@ function StepBar({
         )}
       {step !== 'done' && (
         <p className="-mt-2.5 text-center text-xs text-text-muted">
-          {t('data.steps.count', { step: number })}
+          {statement
+            ? t('data.steps.statementCount', { step: number })
+            : t('data.steps.count', { step: number })}
         </p>
       )}
       {children}
@@ -348,12 +560,15 @@ function ColumnsStep({
     file.table.rows.find((row) => (row[index] ?? '').trim() !== '')?.[index]?.trim() ?? ''
   const hasAmount = settings.columns.includes('amount')
   const rows = file.table.rows.length
+  // A statement's dates are already read into calendar dates, so there is no order to choose.
+  const statement = isStatement(file)
+  const icon = !statement ? FileTextIcon : /\.pdf\b/i.test(file.name) ? FilePdfIcon : ImageIcon
 
   return (
     <>
       <List inset>
         <ListRow
-          leading={<IconTile icon={FileTextIcon} />}
+          leading={<IconTile icon={icon} />}
           title={file.name}
           subtitle={t('data.rows', { count: rows })}
         />
@@ -384,34 +599,38 @@ function ColumnsStep({
           )
         })}
       </List>
-      <List inset label={t('data.columns.howToRead')}>
-        <ListButtonRow
-          tone="text"
-          title={t('data.columns.dates')}
-          trailing={
-            <span className="text-[0.9375rem] text-brand">
-              {t(`data.dateOrders.${settings.dateOrder}`)}
-            </span>
-          }
-          onClick={() => {
-            setChoosing('dates')
-          }}
-        />
-        {hasAmount && (
-          <ListButtonRow
-            tone="text"
-            title={t('data.columns.amounts')}
-            trailing={
-              <span className="text-[0.9375rem] text-brand">
-                {t(`data.signs.${settings.amountSign}`)}
-              </span>
-            }
-            onClick={() => {
-              setChoosing('amounts')
-            }}
-          />
-        )}
-      </List>
+      {(!statement || hasAmount) && (
+        <List inset label={t('data.columns.howToRead')}>
+          {!statement && (
+            <ListButtonRow
+              tone="text"
+              title={t('data.columns.dates')}
+              trailing={
+                <span className="text-[0.9375rem] text-brand">
+                  {t(`data.dateOrders.${settings.dateOrder}`)}
+                </span>
+              }
+              onClick={() => {
+                setChoosing('dates')
+              }}
+            />
+          )}
+          {hasAmount && (
+            <ListButtonRow
+              tone="text"
+              title={t('data.columns.amounts')}
+              trailing={
+                <span className="text-[0.9375rem] text-brand">
+                  {t(`data.signs.${settings.amountSign}`)}
+                </span>
+              }
+              onClick={() => {
+                setChoosing('amounts')
+              }}
+            />
+          )}
+        </List>
+      )}
       <p className="-mt-1.5 px-4 text-[0.8125rem] text-text-muted">{t('data.columns.guessed')}</p>
       <List inset>
         <ChoiceRow
@@ -795,16 +1014,22 @@ const shownRows = 4
 
 function ReviewStep({
   ledger,
+  file,
+  settings,
   planned,
   wallets,
   decisions,
   saving,
   failed,
+  onFix,
   onDecisions,
   onImport,
 }: {
   ledger: Ledger
+  file: ImportFile
+  settings: ColumnSettings
   planned: readonly PlannedRow[]
+  onFix: (line: number, fix: { date: string; amount: number }) => void
   wallets: readonly WalletLink[]
   decisions: Decisions
   saving: boolean
@@ -841,12 +1066,14 @@ function ReviewStep({
     t('data.review.row', { line: item.row.line })
 
   const groups = {
+    check: planned.filter((p) => p.status.kind === 'check'),
     duplicate: planned.filter((p) => p.status.kind === 'duplicate'),
     transfer: planned.filter((p) => p.status.kind === 'transfer' && p.status.outgoing),
     noCategory: planned.filter((p) => p.status.kind === 'noCategory'),
     unreadable: planned.filter((p) => p.status.kind === 'unreadable'),
   }
   const flagged =
+    groups.check.length +
     groups.duplicate.length +
     groups.transfer.length +
     groups.noCategory.length +
@@ -854,6 +1081,9 @@ function ReviewStep({
   // What the button brings in: the confident rows plus the flagged ones as decided.
   const count =
     summary.ready +
+    // IMP-10: rows to check come in as read unless the person fixes them first; one
+    // with no date or amount at all comes in only once it has them.
+    groups.check.filter((p) => p.row.date !== null && p.row.amount !== null).length +
     groups.noCategory.length +
     groups.duplicate.filter((p) => decisions.keep.has(p.row.line)).length +
     groups.transfer.reduce((sum, p) => sum + (decisions.apart.has(p.row.line) ? 2 : 1), 0)
@@ -925,11 +1155,22 @@ function ReviewStep({
         )}
       </section>
 
+      {isStatement(file) && (
+        <BalanceCheck file={file} settings={settings} planned={planned} currency={currency} />
+      )}
+
       {flagged > 0 && (
         <h2 className="-mb-1 px-4 pt-2 text-[1.0625rem] font-semibold text-text">
           {t('data.review.toLookAt', { count: flagged })}
         </h2>
       )}
+      <CheckSection
+        file={file}
+        items={groups.check}
+        currency={currency}
+        label={label}
+        onFix={onFix}
+      />
       {section(
         'duplicate',
         t('data.review.duplicates'),

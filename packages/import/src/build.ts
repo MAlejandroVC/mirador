@@ -9,6 +9,7 @@ import {
   payeeRecord,
   payeeRecordType,
   type RecordBody,
+  type RecurringRecord,
   tagRecord,
   tagRecordType,
   type TransactionRecord,
@@ -18,8 +19,23 @@ import {
   walletRecord,
   walletRecordType,
 } from '@repo/api'
-import { changeTo, type Category, nextTagColor, type Tag, type Transaction } from '@repo/core'
-import type { CategoryLink, PlanLedger, PlannedRow, WalletLink, WalletTarget } from './plan.ts'
+import {
+  addMonths,
+  changeTo,
+  type Category,
+  nextTagColor,
+  type Tag,
+  type Transaction,
+} from '@repo/core'
+import {
+  type CategoryLink,
+  type PlanLedger,
+  type PlannedRow,
+  similarPayee,
+  type WalletLink,
+  type WalletTarget,
+} from './plan.ts'
+import { undoSettings } from './updates.ts'
 import { nameKey } from './values.ts'
 
 // IMP-34: turning the reviewed rows into records, all tied to one import batch so the
@@ -38,6 +54,10 @@ export interface Decisions {
   apart: ReadonlySet<number>
   /** IMP-31: categories picked for rows without one, by line. */
   categories: ReadonlyMap<number, string>
+  /** IMP-40: rows the person said aren't transactions, by line. */
+  ignore?: ReadonlySet<number>
+  /** IMP-28: new installment purchases the person said are plain charges, by line. */
+  single?: ReadonlySet<number>
 }
 
 /** The defaults: probable duplicates skipped, likely transfers paired. */
@@ -45,7 +65,7 @@ export function defaultDecisions(planned: readonly PlannedRow[]): Decisions {
   const apart = new Set<number>()
   for (const { row, status } of planned)
     if (status.kind === 'transfer' && status.outgoing && !status.likely) apart.add(row.line)
-  return { keep: new Set(), apart, categories: new Map() }
+  return { keep: new Set(), apart, categories: new Map(), ignore: new Set(), single: new Set() }
 }
 
 export interface BuildInput {
@@ -63,6 +83,8 @@ export interface BuildInput {
   names: { wallet: string; group: string }
   newId: () => string
   now: Date
+  /** IMP-39, IMP-29: the wallet changes made with the import, to undo them with it. */
+  settings?: ImportBatchRecord['settings']
 }
 
 export interface BuildResult {
@@ -179,6 +201,12 @@ export function buildImport(input: BuildInput): BuildResult {
     if (key === '') return undefined
     const known = payeeIds.get(key)
     if (known) return known
+    // IMP-27: "OXXO GDL 1234" is the person's "Oxxo", not a new payee.
+    const similar = similarPayee(ledger.payees, name)
+    if (similar) {
+      payeeIds.set(key, similar.id)
+      return similar.id
+    }
     const id = newId()
     payeeIds.set(key, id)
     created.push({
@@ -218,7 +246,11 @@ export function buildImport(input: BuildInput): BuildResult {
       skipped += 1
       continue
     }
-    if (status.kind === 'duplicate' && !decisions.keep.has(row.line)) {
+    if (
+      (status.kind === 'duplicate' && !decisions.keep.has(row.line)) ||
+      status.kind === 'installment' ||
+      decisions.ignore?.has(row.line)
+    ) {
       skipped += 1
       continue
     }
@@ -269,21 +301,53 @@ export function buildImport(input: BuildInput): BuildResult {
         continue
       }
     }
+    // IMP-09, IMP-40: a transfer with another of the person's wallets. Money in came
+    // from it; money out went to it. Each side is in its own wallet's currency, so a
+    // wallet in another currency is never offered.
+    const other = item.transfer
+      ? ledger.wallets.find((w) => w.id === item.transfer?.walletId)
+      : undefined
+    if (other && other.id !== walletId) {
+      const size = Math.abs(row.amount)
+      const into = row.amount > 0
+      transactions.push({
+        id: newId(),
+        data: transactionRecord.parse({
+          ...shared,
+          // A transfer has no payee, so what the statement called it stays as its note.
+          ...(row.note || row.payee ? { note: (row.note || row.payee).slice(0, 500) } : {}),
+          kind: 'transfer',
+          walletId: into ? other.id : walletId,
+          amount: -size,
+          toWalletId: into ? walletId : other.id,
+          toAmount: size,
+        }),
+      })
+      continue
+    }
     const categoryId =
       (item.categoryKey !== null ? categoryIds.get(item.categoryKey) : undefined) ??
       decisions.categories.get(row.line) ??
       item.suggestedCategoryId ??
       input.uncategorizedId
     const payeeId = payeeOf(row.payee)
+    // IMP-28, TXN-30: month N of M is a purchase of M times that, made N-1 months ago.
+    const plan = status.kind === 'plan' && !decisions.single?.has(row.line) ? status : null
     transactions.push({
       id: newId(),
       data: transactionRecord.parse({
         ...shared,
         kind: row.amount < 0 ? 'expense' : 'income',
         walletId,
-        amount: row.amount,
+        amount: plan ? row.amount * plan.months : row.amount,
         categoryId,
         ...(payeeId ? { payeeId } : {}),
+        ...(plan
+          ? {
+              date: addMonths(row.date, -(plan.month - 1)),
+              installments: { months: plan.months },
+            }
+          : {}),
       }),
     })
   }
@@ -327,6 +391,7 @@ export function buildImport(input: BuildInput): BuildResult {
     created: created.map((change) => change.id),
     merged,
     waiting: waiting.slice(0, 2000),
+    ...(input.settings ? { settings: input.settings } : {}),
   } satisfies ImportBatchRecord)
 
   // The batch goes first: if saving stops halfway, undo still finds what was saved.
@@ -355,6 +420,11 @@ export interface UndoLedger {
   }[]
   /** Every record's type, by id, so deletions say what they delete (SEC-04). */
   typeOf: (id: string) => string | undefined
+  /** The wallets and recurring transactions as saved, to put settings back (IMP-42). */
+  records?: {
+    wallets: readonly (WalletRecord & { id: string })[]
+    recurring: readonly (RecurringRecord & { id: string })[]
+  }
 }
 
 /**
@@ -362,7 +432,12 @@ export interface UndoLedger {
  * wallets, groups, categories, tags and payees it created that nothing else came to
  * use since. Transactions it merged get their own date back.
  */
-export function undoImport(batchId: string, batch: ImportBatchRecord, ledger: UndoLedger) {
+export function undoImport(
+  batchId: string,
+  batch: ImportBatchRecord,
+  ledger: UndoLedger,
+  options: { keepSettings?: boolean } = {},
+) {
   const deleted = (id: string, type: string): RecordChange => ({
     id,
     body: { deleted: true, type },
@@ -398,6 +473,15 @@ export function undoImport(batchId: string, batch: ImportBatchRecord, ledger: Un
       body: body(transactionRecordType, transactionRecord.parse({ ...fields, date })),
     })
   }
+  // IMP-42: "Undo everything" also puts back what it changed on the wallet.
+  if (batch.settings && !options.keepSettings && ledger.records)
+    changes.push(
+      ...undoSettings(
+        batch.settings,
+        ledger.records.wallets.find((wallet) => wallet.id === batch.settings?.walletId),
+        ledger.records.recurring,
+      ),
+    )
   // The batch itself goes last, so an undo that stops halfway can simply be retried.
   changes.push(deleted(batchId, importBatchRecordType))
   return { changes, removed: removed.length, kept: [...createdIds].filter((id) => inUse.has(id)) }
