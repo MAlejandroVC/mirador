@@ -140,6 +140,20 @@ describe('payments', () => {
     expect(rows.find((row) => row.payee === 'OXXO GDL')?.amount).toBe(-30_000)
   })
 
+  it('IMP-09: a payment read from a picture with its spaces lost is money in too', () => {
+    const photo = {
+      ...card,
+      words: card.words.map((word) =>
+        word.text === 'SU PAGO GRACIAS' ? { ...word, text: 'SUPAGOGRACIAS' } : word,
+      ),
+    }
+    const { rows } = prepare([photo])
+    expect(rows.find((row) => row.payee === 'SUPAGOGRACIAS')).toMatchObject({
+      amount: 400_000,
+      payment: true,
+    })
+  })
+
   it('IMP-09: on a card, a payment comes in as a transfer from the wallet that paid it', () => {
     const { planned, wallets, current } = prepare([card])
     const payment = planned.find((item) => item.row.payee === 'SU PAGO GRACIAS')

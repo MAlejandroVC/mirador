@@ -96,11 +96,12 @@ export function PagePart({
     return item.tagAt === 'end' && item.box.x + item.box.width < x + width * 0.7
   }
   // Inside the region, a box's place is its share of the region.
+  // Each box stands 2 px clear of its words, so its outline never touches a letter.
   const place = (box: Box) => ({
-    left: `${String(((box.x - x) / width) * 100)}%`,
-    top: `${String(((box.y - y) / height) * 100)}%`,
-    width: `${String((box.width / width) * 100)}%`,
-    height: `${String((box.height / height) * 100)}%`,
+    left: `calc(${String(((box.x - x) / width) * 100)}% - 2px)`,
+    top: `calc(${String(((box.y - y) / height) * 100)}% - 2px)`,
+    width: `calc(${String((box.width / width) * 100)}% + 4px)`,
+    height: `calc(${String((box.height / height) * 100)}% + 4px)`,
   })
   return (
     <div

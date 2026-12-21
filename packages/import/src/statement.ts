@@ -323,8 +323,21 @@ const creditsWords =
   /^(?:total (?:de )?)?(?:pagos y abonos|pagos y creditos|depositos y abonos|abonos|depositos|pagos|creditos)\b|^total (?:payments|credits|deposits)\b|^(?:payments|deposits|credits)(?: and (?:other )?(?:credits|additions))?\b/
 
 // IMP-09: how a statement thanks the person for a payment. Such a row is money in.
-const paidWords =
-  /\b(?:su pago|pago recibido|gracias por su pago|pago gracias|payment received|payment thank you|thank you for your payment|autopay payment)\b/
+const paidPhrases = [
+  'su pago',
+  'pago recibido',
+  'gracias por su pago',
+  'pago gracias',
+  'payment received',
+  'payment thank you',
+  'thank you for your payment',
+  'autopay payment',
+]
+const paidWords = new RegExp(`\\b(?:${paidPhrases.join('|')})\\b`)
+// Text read from a picture often loses the spaces of small print ("SUPAGOGRACIAS").
+const paidRunTogether = new RegExp(paidPhrases.map((phrase) => phrase.replace(/ /g, '')).join('|'))
+const isPaid = (said: string) =>
+  paidWords.test(said) || paidRunTogether.test(said.replace(/\s+/g, ''))
 
 /**
  * The transactions of a statement as a table: a date at the start of a line and at
@@ -557,7 +570,7 @@ export function readStatement(
       cells: [null, null, ...cellWords.map((words) => boxOf(words) ?? null)],
       ...(read.installment ? { installment: read.installment } : {}),
       ...(read.reference ? { reference: read.reference } : {}),
-      ...(paidWords.test(said) ? { paid: true } : {}),
+      ...(isPaid(said) ? { paid: true } : {}),
       ...(row.section ? { section: row.section } : {}),
     })
   }
@@ -838,7 +851,11 @@ export function readBox(
       }
     }
   const amount = inside.findLast((word) => isAmount(word.text)) ?? null
-  const rest = inside.filter((word) => !used.has(word) && !isAmount(word.text))
+  // A mark left between the payee and a date that was cut out, such as "·" or "-",
+  // is not part of the payee.
+  const rest = inside.filter(
+    (word) => !used.has(word) && !isAmount(word.text) && !/^[\p{P}\p{S}]+$/u.test(word.text),
+  )
   const read = readDescription(rest)
   return {
     date,

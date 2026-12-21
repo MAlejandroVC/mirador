@@ -140,6 +140,19 @@ describe('reading a statement', () => {
       installment: null,
     })
   })
+
+  it('IMP-40: a box with the date after the payee keeps only the payee', () => {
+    const shop = page([
+      [[20, 'TIENDA AZUL EN LINEA'], [170, '·'], [180, '23/NOV'], right(560, '150.00')],
+    ])
+    const row = readBox(shop, { x: 0, y: 30 / 800, width: 1, height: 30 / 800 }, { year: 2026 })
+    expect(row).toEqual({
+      date: '2026-11-23',
+      payee: 'TIENDA AZUL EN LINEA',
+      amount: '150.00',
+      installment: null,
+    })
+  })
 })
 
 describe('installments', () => {

@@ -129,8 +129,13 @@ export async function readPdf(file: Blob, onPage?: (done: number, total: number)
         if (!('str' in item) || item.str.trim() === '') return []
         const [, , , , left = 0, baseline = 0] = item.transform as number[]
         const [x, y] = viewport.convertToViewportPoint(left, baseline) as [number, number]
-        const height = item.height || 10
-        return [{ text: item.str, x, y: y - height, width: item.width, height, confidence: 1 }]
+        // The box covers the letters as drawn: from the top of the capitals to the
+        // bottom of the descenders, not the font size above the baseline, so a box
+        // drawn round a row on the page never runs through its letters.
+        const size = item.height || 10
+        return [
+          { text: item.str, x, y: y - size * 0.8, width: item.width, height: size, confidence: 1 },
+        ]
       })
       read.push({ page, width: viewport.width, height: viewport.height, words })
     }
