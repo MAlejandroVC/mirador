@@ -1,4 +1,4 @@
-import { type ReactNode, useMemo, useState } from 'react'
+import { type ReactNode, useEffect, useMemo, useState } from 'react'
 import { useTranslation } from 'react-i18next'
 import { Button } from '../../components/ui/button'
 import { EmptyState } from '../../components/ui/empty-state'
@@ -6,10 +6,13 @@ import { WalletIcon } from '../../components/ui/icons'
 import { EntrySheet } from '../transactions/entry-sheet'
 import { useLedger } from '../wallets/use-ledger'
 import { WalletSheet } from '../wallets/wallet-sheet'
+import { forgetQuickAddLaunch, readQuickAddLaunch } from './launch'
 import { QuickAddContext } from './use-quick-add'
 
 export function QuickAddProvider({ children }: { children: ReactNode }) {
-  const [isOpen, setIsOpen] = useState(false)
+  // WID-12: opened from a link (a Home Screen widget), once the app is signed in and
+  // unlocked. Quick scan opens the same form until taking a picture (WID-02) lands.
+  const [isOpen, setIsOpen] = useState(() => readQuickAddLaunch() !== null)
   const value = useMemo(
     () => ({
       open: () => {
@@ -18,6 +21,9 @@ export function QuickAddProvider({ children }: { children: ReactNode }) {
     }),
     [],
   )
+  useEffect(() => {
+    forgetQuickAddLaunch()
+  }, [])
   return (
     <QuickAddContext value={value}>
       {children}
