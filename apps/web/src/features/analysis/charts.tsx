@@ -228,6 +228,8 @@ export interface Column {
   highlight?: boolean
   /** Drawn in `text-faint`: left out of what the chart is about, such as a month (BUD-03). */
   muted?: boolean
+  /** BUD-79: this column's own target, a short solid tick across it. */
+  target?: number
 }
 
 /**
@@ -259,7 +261,12 @@ export function ColumnChart({
     show,
   } = useChartPointer((left, _top, box) => (tip ? columnAt(left, box, columns.length) : null))
   const active = pointed === null ? undefined : columns[pointed]
-  const top = Math.max(1, ...columns.map((column) => column.value), average ?? 0, target ?? 0)
+  const top = Math.max(
+    1,
+    ...columns.map((column) => Math.max(column.value, column.target ?? 0)),
+    average ?? 0,
+    target ?? 0,
+  )
   return (
     <div className="flex flex-col gap-1.5">
       <div
@@ -289,6 +296,13 @@ export function ColumnChart({
                 ? fullColor(color)
                 : softColor(color),
           }
+          const tick = column.target !== undefined && column.target > 0 && (
+            <span
+              aria-hidden
+              className="absolute inset-x-1 z-10 border-t-2 border-text-muted"
+              style={{ bottom: `${String((column.target / top) * 100)}%` }}
+            />
+          )
           const bar = <span className="block w-full rounded-t-[0.3125rem]" style={style} />
           return onSelect ? (
             <button
@@ -305,14 +319,16 @@ export function ColumnChart({
               onBlur={() => {
                 show(null)
               }}
-              className="flex h-full min-w-0 flex-1 items-end rounded-md focus-visible:outline-2 focus-visible:outline-brand"
+              className="relative flex h-full min-w-0 flex-1 items-end rounded-md focus-visible:outline-2 focus-visible:outline-brand"
             >
               {bar}
+              {tick}
             </button>
           ) : (
-            <span key={column.key} className="flex h-full min-w-0 flex-1 items-end">
+            <span key={column.key} className="relative flex h-full min-w-0 flex-1 items-end">
               <span className="sr-only">{column.description}</span>
               {bar}
+              {tick}
             </span>
           )
         })}
@@ -336,8 +352,17 @@ export function ColumnChart({
   )
 }
 
-/** A small line for a tile: the shape of a trend, nothing to read off. */
-export function Sparkline({ values }: { values: readonly number[] }) {
+/**
+ * A small line for a tile or a row: the shape of a trend, nothing to read off. A
+ * wallet's line takes the wallet's color (DL-VIZ-02).
+ */
+export function Sparkline({
+  values,
+  color = 'brand',
+}: {
+  values: readonly number[]
+  color?: MarkColor
+}) {
   if (values.length < 2) return null
   const low = Math.min(...values)
   const high = Math.max(...values)
@@ -353,7 +378,7 @@ export function Sparkline({ values }: { values: readonly number[] }) {
       <polyline
         points={points}
         fill="none"
-        stroke="var(--mirador-brand)"
+        stroke={fullColor(color)}
         strokeWidth="2"
         strokeLinecap="round"
         strokeLinejoin="round"

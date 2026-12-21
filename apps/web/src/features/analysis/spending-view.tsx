@@ -1,69 +1,50 @@
 import {
   addDays,
   breakdown,
-  budgetPace,
   byWeekday,
   type CategoryChange,
   flexibilitySplit,
-  improvements,
+  incomeAndSpending,
   inProgress,
-  netWorthHistory,
   pace,
   periodTotals,
-  projection,
+  spendingSeries,
   usualSpending,
   whatChanged,
 } from '@repo/core'
+import { useNavigate } from '@tanstack/react-router'
 import { HeroCard } from '../../components/ui/hero-card'
 import { ListLinkRow } from '../../components/ui/list'
 import { softColor, topParts } from './chart-colors'
 import { amountTip, type TipRow } from './chart-pointer'
 import { TipMark } from './chart-tip'
-import { PaceChart, StackedBar, Sparkline } from './charts'
+import { ColumnChart, PaceChart, StackedBar, Sparkline } from './charts'
 import { changeSentence } from './sentences'
 import { Card, QuestionTile, SectionLabel, SliceLink, Versus } from './parts'
 import { useSliceLook } from './use-slice-look'
-import { committedFor, lookbackRange, monthView, usualLeftOver } from './queries'
+import { drillDown, lookbackRange, monthView, usualLeftOver } from './queries'
 import type { Analysis } from './use-analysis'
 import { flagThreshold, type Words } from './use-words'
 
-// Epic 5, the Spending side of Budget: how the period is going against the usual one
-// (ANA-01, ANA-12, ANA-21), where the money went (ANA-10, ANA-13), then a tile for
-// each bigger question, which opens its screen; what changed most (ANA-26) leads them.
-// `budget` is the period's budget in total, when it has one and nothing is filtered, so
-// the pace chart can show the budget's pace too (BUD-78).
-export function SpendingView({
-  analysis,
-  words,
-  budget = null,
-}: {
-  analysis: Analysis
-  words: Words
-  budget?: number | null
-}) {
+// Epic 5 on Transactions › Analyze (ANA-41): how the period is going against the usual
+// one (ANA-01, ANA-12, ANA-21), the months before it (ANA-11), where the money went
+// (ANA-10, ANA-13), then a tile for each bigger question, which opens its screen; what
+// changed most (ANA-26) leads them. How the budget is going lives on Budget › Analyze.
+export function SpendingView({ analysis, words }: { analysis: Analysis; words: Words }) {
   const { t } = words
+  const navigate = useNavigate()
   const { entries, view, today } = analysis
   const look = useSliceLook(analysis)
   const going = inProgress(view)
   const usual = usualSpending(entries, view)
   const totals = periodTotals(entries, view.period)
   const curve = pace(entries, view)
-  // BUD-78: how far spending so far is from where an even daily pace to the
-  // budget has it today, read off the chart's own lines; within 2% of the budget is
-  // "right on" it.
-  const budgetCurve = budget === null ? [] : budgetPace(budget, curve.days)
-  const budgetGap =
-    budget === null
-      ? null
-      : (curve.current.at(-1) ?? 0) - (budgetCurve[curve.current.length - 1] ?? 0)
-  const budgetLine =
-    budgetGap === null
-      ? null
-      : Math.abs(budgetGap) <= Math.abs(budget ?? 0) * 0.02
-        ? t(going ? 'analysis.pace.onBudget' : 'analysis.pace.onBudgetEnded')
-        : t(`analysis.pace.${budgetGap < 0 ? 'under' : 'over'}Budget${going ? '' : 'Ended'}`, {
-            amount: words.text(Math.abs(budgetGap)),
-          })
+  // ANA-11: the months up to the one shown (or up to this one, for a week, quarter or
+  // year), against the average of the months before it.
+  const series = spendingSeries(entries, view.scope === 'month' ? view : monthView(analysis))
+  const complete = series.slice(0, -1).map((point) => point.spent)
+  const monthly =
+    complete.length > 0 ? complete.reduce((sum, value) => sum + value, 0) / complete.length : null
   const groups = breakdown(entries, view.period, 'group')
   const flexibility = flexibilitySplit(entries, view.period)
   const flexibleTotal = flexibility.locked + flexibility.fixed + flexibility.flexible
@@ -112,17 +93,15 @@ export function SpendingView({
         </div>
       </dl>
 
-      {/* ANA-21: the period so far against the usual one and, when it has one, the budget. */}
-      {(curve.usual.length > 0 || budgetCurve.length > 0) && (
+      {/* ANA-21: the period so far against the usual one. */}
+      {curve.usual.length > 0 && (
         <Card className="flex flex-col gap-2">
           <div className="flex flex-col gap-0.5">
             <h2 className="text-[0.9375rem] font-semibold text-text">{t('analysis.pace.title')}</h2>
-            {budgetLine && <p className="text-[0.8125rem] text-text-muted">{budgetLine}</p>}
           </div>
           <PaceChart
             current={curve.current}
             usual={curve.usual}
-            budget={budgetCurve}
             days={curve.days}
             label={t('analysis.pace.label', {
               spent: words.text(usual.current),
@@ -139,7 +118,6 @@ export function SpendingView({
                 [
                   ['spent', periodName, curve.current[day], 'line'],
                   ['usual', t('analysis.pace.usual'), curve.usual[day], 'dashed'],
-                  ['budget', t('analysis.pace.budget'), budgetCurve[day], 'solid'],
                 ] as const
               ).flatMap(([key, label, value, mark]): TipRow[] =>
                 value === undefined
@@ -162,13 +140,49 @@ export function SpendingView({
                 {t('analysis.pace.usual')}
               </span>
             )}
-            {budgetCurve.length > 0 && (
-              <span className="flex items-center gap-1.5">
-                <span className="w-4 border-t-[1.5px] border-text-muted" />
-                {t('analysis.pace.budget')}
-              </span>
+          </div>
+        </Card>
+      )}
+
+      {/* ANA-11: spending month by month, against its average; a month opens its list. */}
+      {series.length > 1 && (
+        <Card className="flex flex-col gap-3">
+          <div className="flex flex-col gap-0.5">
+            <h2 className="text-[0.9375rem] font-semibold text-text">
+              {t('analysis.trends.spending')}
+            </h2>
+            {monthly !== null && (
+              <p className="text-[0.8125rem] text-text-muted">
+                {t('analysis.trends.average', { amount: words.text(Math.round(monthly)) })}
+              </p>
             )}
           </div>
+          <ColumnChart
+            columns={series.map((point, index) => ({
+              key: point.period.start,
+              label: words.monthShort(point.period),
+              value: point.spent,
+              description: t('analysis.trends.monthValue', {
+                month: words.period(point.period, 'month'),
+                amount: words.text(point.spent),
+              }),
+              highlight: index === series.length - 1,
+            }))}
+            average={monthly}
+            onSelect={(column) => {
+              void navigate({
+                to: '/transactions',
+                search: drillDown({ start: column.key, end: column.key }, 'month'),
+              })
+            }}
+            tip={(column) => {
+              const point = series.find((each) => each.period.start === column.key)
+              return amountTip(
+                point ? words.period(point.period, 'month') : column.label,
+                words.text(column.value),
+              )
+            }}
+          />
         </Card>
       )}
 
@@ -297,10 +311,10 @@ function pickChange(changes: readonly CategoryChange[]) {
   )
 }
 
-/** The bigger questions, each a tile with its short answer (option C's grid). */
+/** The bigger questions about spending, each a tile with its short answer. */
 function QuestionTiles({ analysis, words }: { analysis: Analysis; words: Words }) {
   const { t } = words
-  const { entries, view, today, ledger } = analysis
+  const { entries, view } = analysis
   const look = useSliceLook(analysis)
   const range = lookbackRange(view)
 
@@ -308,23 +322,16 @@ function QuestionTiles({ analysis, words }: { analysis: Analysis; words: Words }
   const days = byWeekday(entries, range)
   const average = days.reduce((sum, value) => sum + value, 0) / 7
   const busiest = days.indexOf(Math.max(...days))
-  // ANA-27: what next month already owes.
-  const nextMonth = committedFor(analysis, 2)[1]
-  // ANA-31: what one step in each of the top three could save.
-  const cuts = improvements(entries, monthView(analysis), ledger.categories).slice(0, 3)
-  const cut = cuts.reduce((sum, item) => sum + item.potential, 0)
-  // ANA-16, ANA-40: net worth so far, and in a year at the usual pace.
-  const history = netWorthHistory(ledger.wallets, ledger.transactions, analysis.context, today, 12)
-  const now = history.at(-1)?.netWorth ?? 0
+  // ANA-25: what a usual month leaves over, and spending month by month.
   const leftOver = usualLeftOver(analysis)
-  const inAYear = leftOver === null ? null : projection(now, leftOver, 12).points.at(-1)
+  const flows = incomeAndSpending(entries, monthView(analysis))
   // ANA-26, ANA-30, ANA-33: the biggest change against a usual period.
   const top = pickChange(whatChanged(entries, view, flagThreshold))
   const plural = words.weekdays('long')
 
   return (
-    <div className="grid grid-cols-2 gap-3 lg:grid-cols-3">
-      {/* The question that matters most spans two columns, so the five fill a 2 × 3 grid. */}
+    <div className="grid grid-cols-2 gap-3">
+      {/* The question that matters most spans both columns. */}
       <QuestionTile
         wide
         to="/budget/changes"
@@ -372,31 +379,11 @@ function QuestionTiles({ analysis, words }: { analysis: Analysis; words: Words }
         }
       />
       <QuestionTile
-        to="/budget/coming"
-        question={t('analysis.tiles.coming.question')}
-        answer={words.figure(nextMonth?.total ?? 0)}
-        detail={t('analysis.tiles.coming.detail', {
-          month: nextMonth ? words.monthLong(nextMonth.period) : '',
-        })}
-      />
-      <QuestionTile
-        to="/budget/cut"
-        question={t('analysis.tiles.cut.question')}
-        answer={cuts.length > 0 ? words.figure(cut) : '–'}
-        detail={
-          cuts.length > 0
-            ? t('analysis.tiles.cut.detail', { count: cuts.length })
-            : t('analysis.tiles.notYet')
-        }
-      />
-      <QuestionTile
         to="/budget/trends"
-        question={t('analysis.tiles.trends.question')}
-        answer={words.figure(inAYear ?? now)}
-        detail={
-          inAYear == null ? t('analysis.tiles.trends.now') : t('analysis.tiles.trends.detail')
-        }
-        visual={<Sparkline values={history.map((point) => point.netWorth)} />}
+        question={t('analysis.tiles.flows.question')}
+        answer={leftOver === null ? '–' : words.figure(leftOver)}
+        detail={leftOver === null ? t('analysis.tiles.notYet') : t('analysis.tiles.flows.detail')}
+        visual={<Sparkline values={flows.points.map((point) => point.spent)} />}
       />
     </div>
   )

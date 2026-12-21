@@ -1,8 +1,10 @@
-// Epic 5: spending analysis (ANA), the Spending side of the Budget tab.
+// Epic 5: spending analysis (ANA), on Transactions › Analyze, and the Budget tab.
 export { BudgetScreen, type BudgetSearch } from './budget-screen'
 export { ComingScreen } from './coming-screen'
 export { ChangesScreen } from './changes-screen'
 export { CutScreen } from './cut-screen'
+export { SpendingScreen } from './spending-screen'
+export { ViewSwitch, type PageView } from './view-switch'
 export { SliceScreen } from './slice-screen'
 export { TrendsScreen } from './trends-screen'
 export { WhenScreen } from './when-screen'

@@ -280,6 +280,45 @@ export function netWorthHistory(
   return points
 }
 
+/** WAL-26: one wallet's balance at the end of each month, in its own currency. */
+export interface WalletHistory {
+  walletId: string
+  /** Oldest first; the last is today's balance. */
+  balances: number[]
+  /** The last balance minus the first. */
+  change: number
+}
+
+/**
+ * WAL-26: each wallet's balance at the end of each of the last `count` months (today
+ * for this one), counted as its balance is (WAL-06, TXN-30).
+ */
+export function walletHistory(
+  wallets: readonly Wallet[],
+  transactions: readonly Transaction[],
+  today: string,
+  count = 12,
+): WalletHistory[] {
+  const credit = new Set(
+    wallets.filter((wallet) => wallet.features.includes('creditLimit')).map((wallet) => wallet.id),
+  )
+  const series = new Map(wallets.map((wallet) => [wallet.id, [] as number[]]))
+  for (let step = count - 1; step >= 0; step -= 1) {
+    const end = step === 0 ? today : shiftPeriod(today, 'month', -step).end
+    const upTo = transactions.filter((transaction) => transaction.date <= end)
+    const balances = walletBalances(wallets, balanceTransactions(upTo, credit, end))
+    for (const wallet of wallets) series.get(wallet.id)?.push(balances.get(wallet.id) ?? 0)
+  }
+  return wallets.map((wallet) => {
+    const balances = series.get(wallet.id) ?? []
+    return {
+      walletId: wallet.id,
+      balances,
+      change: (balances.at(-1) ?? 0) - (balances[0] ?? 0),
+    }
+  })
+}
+
 /** ANA-40: where net worth heads at a steady amount left over each period. */
 export interface Projection {
   /** Today's value first, then one per period. */

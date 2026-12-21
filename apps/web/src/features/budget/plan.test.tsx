@@ -265,7 +265,7 @@ describe('the budget plan', () => {
 
     expect(await screen.findByText('Left in March')).toBeVisible()
     expect(screen.getByText(/^of \$2,500\.00 budgeted/)).toBeVisible()
-    expect(screen.getByRole('button', { name: 'Plan', pressed: true })).toBeVisible()
+    expect(screen.getByRole('button', { name: 'Overview', pressed: true })).toBeVisible()
     expect(screen.getByText('Locked in')).toBeVisible()
     expect(section('Wants').getByText('Eating out')).toBeVisible()
     expect(row('Eating out').getByText('$50.00 over')).toBeVisible()

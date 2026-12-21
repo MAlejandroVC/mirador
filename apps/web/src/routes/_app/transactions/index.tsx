@@ -1,5 +1,6 @@
 import type { PeriodScope } from '@repo/core'
 import { createFileRoute } from '@tanstack/react-router'
+import { SpendingScreen } from '../../../features/analysis'
 import { TransactionsScreen, type TransactionsSearch } from '../../../features/transactions'
 
 const scopes: readonly string[] = ['week', 'month', 'quarter', 'year']
@@ -11,6 +12,8 @@ export const Route = createFileRoute('/_app/transactions/')({
     const date = text(search.date)
     const scope = text(search.scope)
     return {
+      // ANA-41: Transactions › Analyze; the list when left out.
+      ...(search.view === 'analyze' ? { view: 'analyze' as const } : {}),
       ...(date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? { date } : {}),
       ...(scope && scopes.includes(scope) ? { scope: scope as PeriodScope } : {}),
       ...(text(search.wallet) ? { wallet: text(search.wallet) } : {}),
@@ -25,6 +28,7 @@ export const Route = createFileRoute('/_app/transactions/')({
 
 function Transactions() {
   const search = Route.useSearch()
+  if (search.view === 'analyze') return <SpendingScreen />
   // A new drill-down starts the screen afresh rather than keeping the last filters.
   return <TransactionsScreen key={JSON.stringify(search)} search={search} />
 }

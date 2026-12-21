@@ -197,8 +197,9 @@ Wallets are where money lives or is owed, and every transaction moves money in o
 | WAL-20 | The app shall show net worth as the sum of all wallet balances, and net debt as the sum of negative balances shown as a positive amount, both in the default currency. | Must |
 | WAL-21 | The app shall show how what I have and what I owe are spread, by wallet and by preset. | Must |
 | WAL-22 | The app shall show liquid money separately from the total. | Should |
+| WAL-26 | The app shall show how each wallet's balance moved over the last 12 periods, and what the user owes at the end of each of them. | Could |
 
-History over time (net worth by period) lives in the Analysis epic (ANA-16). Market prices are not fetched automatically; investment value comes from the user's valuation entries.
+History over time (net worth by period) lives in the Analysis epic (ANA-16) and shows on Wallets' Analyze view (ANA-41). Market prices are not fetched automatically; investment value comes from the user's valuation entries.
 
 **Acceptance example (WAL-20)**: *Given* wallets Savings 100,126, Cash 3,270 and Vouchers 2,125, and credit cards at −26,836, −21,829 and −3,555, *when* the user opens Wallets, *then* net worth shows 53,301 and net debt shows 52,220.
 
@@ -390,7 +391,7 @@ The taxonomy is permanently limited to category groups, categories and flat tags
 
 ## Epic 5: Spending analysis and insights
 
-The analysis section helps the user understand where they are: what they spend on, where, when, how and why, and what drives the changes. From there it points toward the budget: where they could spend less and what that does for their goals. It answers at any granularity. Analysis lives in the Budget tab, beside the plan, because understanding spending and planning it are two sides of the same picture; Home stays a dashboard of what matters now (Epic 7). Every chart filters and drills down to the transactions behind it, and every insight shows its numbers.
+The analysis section helps the user understand where they are: what they spend on, where, when, how and why, and what drives the changes. From there it points toward the budget: where they could spend less and what that does for their goals. It answers at any granularity. Transactions, Budget and Wallets each have two views: Overview, the tab as it is, and Analyze, its trends (ANA-41). Spending analysis is Transactions' Analyze view; Budget's shows how the budgets went (BUD-79) and Wallets' how the money in them moved (ANA-16, WAL-26). Home stays a dashboard of what matters now (Epic 7). Every chart filters and drills down to the transactions behind it, and every insight shows its numbers.
 
 **User stories**
 
@@ -408,6 +409,7 @@ The analysis section helps the user understand where they are: what they spend o
 | ANA-02 | The app shall let the user view any analysis by day, week, budget period, quarter, year or custom range. | Must |
 | ANA-03 | The app shall apply global filters to every analysis: date range, wallets, category groups, categories, tags and payees, and whether to include budget-excluded transactions. | Must |
 | ANA-04 | When the user clicks any chart element, the app shall open the transaction table filtered to the transactions behind it. | Must |
+| ANA-41 | The app shall give the Transactions, Budget and Wallets tabs an Overview view, the tab as it is, and an Analyze view with that tab's trends: spending on Transactions, the budgets on Budget (BUD-79) and the wallets on Wallets (ANA-16, WAL-26), and keep the view chosen when the user comes back to it with Back. | Should |
 
 **Where the money goes**
 
@@ -622,6 +624,7 @@ A period's budget is where the user tries what-ifs: it starts from the latest bu
 | BUD-55 | During period close, the app shall show how far actual spending deviated from the budget per category and keep the targets as locked in, so the next period changes only when the user edits its budget (BUD-72). | Must |
 | BUD-56 | When a period is closed, the app shall store an unchangeable snapshot of that period's plan, targets, actuals and goal progress. | Must |
 | BUD-57 | The app shall show the history of past periods' snapshots, reached from the period switcher, and show on each goal how its projected date moved over time. | Should |
+| BUD-79 | The app shall show, for the periods that had a budget and have ended (BUD-74), how many kept to it, each period's spending against its budget, the left over against the one planned, what went to goals, and the categories that went over most often. | Should |
 | ~~BUD-58~~ | Dropped: there is no glide path; to deepen a cut the user edits the budget of a period ahead (BUD-72). | Won't |
 
 Every budget decision is recorded under Decisions.

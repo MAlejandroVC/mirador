@@ -707,7 +707,38 @@
     },
     "default": "Default",
     "withoutRate_one": "{{count}} without an exchange rate",
-    "withoutRate_other": "{{count}} without an exchange rate"
+    "withoutRate_other": "{{count}} without an exchange rate",
+    "analyze": {
+      "liquid": "Available now",
+      "hero": {
+        "new": "Trends show after a month of history",
+        "same": "The same as at the end of {{month}}",
+        "more": "{{amount}} more than at the end of {{month}}",
+        "less": "{{amount}} less than at the end of {{month}}"
+      },
+      "netWorth": {
+        "title": "Net worth by month",
+        "ups_one": "Up in 1 of the last {{months}} months",
+        "ups_other": "Up in {{count}} of the last {{months}} months"
+      },
+      "moved": {
+        "title": "How each wallet moved",
+        "none": "No change",
+        "up": "Up {{amount}}",
+        "down": "Down {{amount}}",
+        "oweLess": "You owe {{amount}} less",
+        "oweMore": "You owe {{amount}} more"
+      },
+      "owe": {
+        "title": "What you owe",
+        "same": "The same as at the start",
+        "less": "{{amount}} less than in {{month}}",
+        "more": "{{amount}} more than in {{month}}"
+      },
+      "ahead": {
+        "title": "Where it’s heading"
+      }
+    }
   },
   "transactions": {
     "types": {
@@ -1602,11 +1633,6 @@
     }
   },
   "analysis": {
-    "sides": {
-      "label": "Budget view",
-      "plan": "Plan",
-      "spending": "Spending"
-    },
     "empty": {
       "title": "Nothing to look back on yet",
       "body": "Once you record what you spend, this shows where the money goes, how this month compares with a usual one and what drives it."
@@ -1708,10 +1734,9 @@
         "detail_one": "a month, in a category you've spent less on before",
         "detail_other": "a month, in {{count}} categories you've spent less on before"
       },
-      "trends": {
-        "question": "Where is this going?",
-        "detail": "net worth in a year, at your usual pace",
-        "now": "net worth today"
+      "flows": {
+        "question": "Income and spending",
+        "detail": "left over in a usual month"
       }
     },
     "weekdaysPlural": {
@@ -1790,8 +1815,8 @@
       "setAside": "Setting aside {{amount}} a month covers them."
     },
     "trends": {
-      "title": "Where is this going?",
-      "description": "Month by month: spending, income and where your net worth is heading.",
+      "title": "Income and spending",
+      "description": "Month by month: what came in, what went out and where income comes from.",
       "spending": "Spending by month",
       "monthValue": "{{month}}: {{amount}}",
       "average": "On average {{amount}} a month.",
@@ -1861,7 +1886,12 @@
       "perYear": "{{amount}} a year",
       "transactions": "See transactions"
     },
-    "other": "Other"
+    "other": "Other",
+    "views": {
+      "label": "View",
+      "overview": "Overview",
+      "analyze": "Analyze"
+    }
   },
   "budget": {
     "review": {
@@ -2317,6 +2347,46 @@
       "only_one": "{{date}} · the only one there last month",
       "only_other": "{{date}} · the only one there in {{count}} months",
       "large": "{{date}} · over 3 times your usual {{amount}}"
+    },
+    "analyze": {
+      "empty": {
+        "title": "No budget to look back on yet",
+        "body": "Once a month with a budget ends, this shows how it went: what you kept to, what went over and how your left over compares with the plan."
+      },
+      "hero": {
+        "label": "Kept to the budget",
+        "kept_one": "{{kept}} of {{count}} month",
+        "kept_other": "{{kept}} of {{count}} months",
+        "onPlan": "Left over right as planned",
+        "more": "{{amount}} more left over than planned since {{month}}",
+        "less": "{{amount}} less left over than planned since {{month}}",
+        "firstMonth": "First month",
+        "firstMonthLine": "Once this month ends, it shows here how it went"
+      },
+      "strip": {
+        "leftOver": "Left over",
+        "planned": "Planned",
+        "goals": "To goals",
+        "budgeted": "Budgeted"
+      },
+      "months": {
+        "title": "Budget and spending",
+        "column": "{{month}}: spent {{spent}} of a {{budget}} budget",
+        "allKept": "Under budget every month",
+        "noneKept": "Over budget every month",
+        "allBut": "Under budget every month but {{month}}",
+        "some_one": "Over budget in 1 of {{months}} months",
+        "some_other": "Over budget in {{count}} of {{months}} months"
+      },
+      "pace": {
+        "title": "{{month}} so far",
+        "label": "Spent so far, {{spent}}, against an even pace to a {{budget}} budget."
+      },
+      "lines": {
+        "title": "Hardest to keep",
+        "over_one": "Over in 1 of the last {{months}} months",
+        "over_other": "Over in {{count}} of the last {{months}} months"
+      }
     }
   }
 }

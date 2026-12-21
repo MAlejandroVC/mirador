@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AnalysisEntry, AnalysisView } from './analysis.ts'
 import {
   baseline,
+  budgetTrends,
   committedTo,
   coverage,
   defaultBudgetSettings,
@@ -10,6 +11,8 @@ import {
   lineKey,
   lineOf,
   type MonthTargets,
+  type PlanLine,
+  type PlanMonth,
   type PlanSettings,
   planMonth,
   planSplit,
@@ -408,5 +411,66 @@ describe('BUD-77: what helps set a month’s target', () => {
       count: 1,
     })
     expect(committedTo(items, december, 'eat', [])).toEqual({ amount: 50_000, count: 2 })
+  })
+})
+
+describe('budget trends', () => {
+  const line = (key: string, target: number, spent: number): PlanLine => ({
+    key,
+    categoryId: key,
+    tagId: null,
+    flexibility: 'flexible',
+    groupId: 'g',
+    base: target,
+    target,
+    starting: target,
+    carry: 0,
+    spent,
+    left: target - spent,
+    projected: spent,
+    status: spent > target ? 'over' : 'onTrack',
+    lastDate: null,
+    usual: null,
+  })
+  const month = (start: string, income: number, earned: number, lines: PlanLine[]): PlanMonth => {
+    const target = lines.reduce((sum, each) => sum + each.target, 0)
+    const spent = lines.reduce((sum, each) => sum + each.spent, 0)
+    return {
+      period: { start, end: shiftPeriod(start, 'month', 0).end },
+      lines,
+      target,
+      spent,
+      left: target - spent,
+      projected: spent,
+      status: spent > target ? 'over' : 'onTrack',
+      income,
+      leftOver: income - target,
+      earned,
+    }
+  }
+
+  it('BUD-79: counts the months kept, the left over against the plan and the lines that go over', () => {
+    const trends = budgetTrends([
+      month('2026-09-01', 30_000, 30_000, [line('eat', 5000, 6000), line('rent', 10_000, 10_000)]),
+      month('2026-08-01', 30_000, 32_000, [line('eat', 5000, 4000), line('fun', 2000, 1500)]),
+      month('2026-10-01', 30_000, 30_000, [line('eat', 5000, 7000), line('fun', 2000, 2500)]),
+    ])
+    expect(trends.months.map((each) => each.period.start)).toEqual([
+      '2026-08-01',
+      '2026-09-01',
+      '2026-10-01',
+    ])
+    expect(trends.months.map((each) => each.kept)).toEqual([true, false, false])
+    // Planned: 23,000, 15,000 and 23,000 left over; lived: 26,500, 14,000 and 20,500.
+    expect(trends.extra).toBe(3500 - 1000 - 2500)
+    expect(trends.kept).toBe(1)
+    expect(trends.lines.map((each) => [each.key, each.over])).toEqual([
+      ['eat', [false, true, true]],
+      ['fun', [false, false, true]],
+    ])
+  })
+
+  it('BUD-79: with no month budgeted, there is nothing to count', () => {
+    expect(budgetTrends([])).toEqual({ months: [], kept: 0, extra: 0, lines: [] })
   })
 })
