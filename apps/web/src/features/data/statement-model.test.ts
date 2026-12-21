@@ -10,6 +10,8 @@ const row = (line: number, payee: string, amount: number): PlannedRow => ({
     amount,
     currency: 'MXN',
     transfer: false,
+    kind: null,
+    transferId: '',
     payee,
     note: '',
     wallet: '',
