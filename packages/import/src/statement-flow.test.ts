@@ -107,6 +107,14 @@ describe('reading a statement', () => {
     expect(rows[0]).toMatchObject({ payee: 'TIENDA LA ESQUINA', note: 'REF 4482910' })
   })
 
+  it('IMP-40: knows the blank between a row and its amount, past its reference too', () => {
+    const { table } = prepare()
+    const blank = table.sources[0]?.blank
+    // "TIENDA LA ESQUINA REF 4482910" ends at 90 + 29 × 7; "85.00" starts at 560 - 35.
+    expect(blank?.from).toBeCloseTo((90 + 29 * 7) / 600)
+    expect(blank?.to).toBeCloseTo((560 - 35) / 600)
+  })
+
   it('IMP-40: knows where each field of a row is on the page', () => {
     const { table } = prepare()
     const fields = table.sources[1]?.fields

@@ -644,12 +644,17 @@ function StatementView(
           : tag === t('data.statement.tags.in') || left
             ? ('muted' as const)
             : ('brand' as const)
+      // The tag goes in the blank between the row's description and its amount, so on
+      // a page with lines close together it doesn't cover the row above (DL-CMP-17).
+      const blank = source.blank
       return [
         {
           key: `row-${String(row.line)}`,
-          box: source.box,
+          // On a slanted photo the box follows the row's slant (DL-CMP-17).
+          box: source.band?.box ?? source.box,
+          ...(source.band ? { angle: source.band.angle } : {}),
           tone,
-          ...(tag ? { tag } : {}),
+          ...(tag ? { tag, ...(blank ? { tagIn: blank } : {}) } : {}),
           label: `${row.payee || t('data.review.row', { line: row.line })}${tag ? ` · ${tag}` : ''}`,
           ...(drawing
             ? {}

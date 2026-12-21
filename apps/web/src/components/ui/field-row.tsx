@@ -16,9 +16,12 @@ export function FieldRow({
   label,
   suffix,
   error,
+  wide,
   ...props
 }: Omit<InputHTMLAttributes<HTMLInputElement>, 'className'> & {
   label: string
+  /** The value takes the rest of the row, for text such as a payee's name. */
+  wide?: boolean
   /** What follows the value, such as "%" or "MXN". */
   suffix?: string
   error?: boolean
@@ -28,14 +31,14 @@ export function FieldRow({
     <li
       className={`flex min-h-[3.25rem] items-center gap-3 border-separator px-4 not-first:border-t ${invalidRow}`}
     >
-      <label htmlFor={id} className="flex-1 text-[0.9375rem] text-text">
+      <label htmlFor={id} className={`${wide ? 'shrink-0' : 'flex-1'} text-[0.9375rem] text-text`}>
         {label}
       </label>
       <input
         id={id}
         aria-invalid={error ? true : undefined}
         data-autofocus={props.autoFocus ? '' : undefined}
-        className="min-h-11 w-32 min-w-0 bg-transparent text-right text-[0.9375rem] text-text caret-brand placeholder:text-text-faint focus:outline-none"
+        className={`min-h-11 ${wide ? 'flex-1' : 'w-32'} min-w-0 text-ellipsis bg-transparent text-right text-[0.9375rem] text-text caret-brand placeholder:text-text-faint focus:outline-none`}
         {...props}
       />
       {suffix && <span className="-ml-2 text-[0.9375rem] text-text-muted">{suffix}</span>}

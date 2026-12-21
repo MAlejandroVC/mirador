@@ -45,8 +45,19 @@ export interface RowSource {
   /** The whole row, across the table. */
   box: Box
   unsure: UnsureField[]
+  /**
+   * On a slanted photo, the row as a band along its slant: a box turned by `angle`
+   * degrees about its centre. Drawn over the page in place of `box`, so the boxes of
+   * rows close together don't overlap.
+   */
+  band?: { box: Box; angle: number }
   /** Where each field was read, for the boxes over the statement. */
   fields?: Partial<Record<RowField, Box>>
+  /**
+   * The blank between the row's words and its first amount, as shares of the page's
+   * width, where a tag can sit without covering anything.
+   */
+  blank?: { from: number; to: number }
   /** Where each amount cell was read, by the table's column; null where it is empty. */
   cells?: (Box | null)[]
   /** TXN-30: "MSI 03/12" in the description: month 3 of a 12-month plan. */
@@ -129,8 +140,11 @@ export const defaultConfidence = 0.7
 export interface Line {
   page: number
   words: TextWord[]
+  /** Top and bottom along the page's slant, measured at the middle of the page. */
   top: number
   bottom: number
+  /** How much the page's text climbs or falls per pixel across; 0 when straight. */
+  slope?: number
 }
 
 /**
@@ -142,6 +156,7 @@ export function linesOf(page: TextPage, index: number): Line[] {
   const words = page.words
     .flatMap((word) => splitWords(word))
     .filter((word) => word.text.trim() !== '')
+    .map((word) => ({ ...word, text: digitsRead(word.text) }))
   const slope = slantOf(words)
   const middle = page.width / 2
   const placed = words
@@ -156,7 +171,14 @@ export function linesOf(page: TextPage, index: number): Line[] {
       line.words.push(word)
       line.top = Math.min(line.top, top)
       line.bottom = Math.max(line.bottom, top + word.height)
-    } else lines.push({ page: index, words: [word], top, bottom: top + word.height })
+    } else
+      lines.push({
+        page: index,
+        words: [word],
+        top,
+        bottom: top + word.height,
+        ...(slope ? { slope } : {}),
+      })
   }
   for (const line of lines) line.words.sort((a, b) => a.x - b.x)
   return lines
@@ -193,6 +215,17 @@ function slantOf(words: readonly TextWord[]): number {
       }
     }
   return best
+}
+
+/**
+ * A number read from a picture with an "o" for a zero, such as "8,00o.00". Only a word
+ * that starts with a digit and holds nothing but digits, separators and o's is read
+ * again, so names such as "OXXO" stay as they are.
+ */
+function digitsRead(text: string) {
+  return /^[-+−(]?\$?\d[\d.,oO]*\)?$/.test(text) && /[oO]/.test(text)
+    ? text.replace(/[oO]/g, '0')
+    : text
 }
 
 /**
@@ -310,17 +343,27 @@ function statementYear(lines: readonly Line[], fallback: number): number {
   return best
 }
 
-const openingWords =
-  /saldo anterior|saldo inicial|adeudo anterior|adeudo del periodo anterior|opening balance|previous balance|beginning balance|balance forward/
-const closingWords =
-  /saldo final|saldo al corte|saldo actual|saldo deudor total|saldo nuevo|nuevo saldo|closing balance|new balance|ending balance/
+// Text read from a picture often loses a space in small print ("Pagosy abonos"), so
+// each space in a label may be missing.
+function loose(pattern: RegExp) {
+  return new RegExp(pattern.source.replaceAll(' ', ' ?'), pattern.flags)
+}
+
+const openingWords = loose(
+  /saldo anterior|saldo inicial|adeudo anterior|adeudo del periodo anterior|opening balance|previous balance|beginning balance|balance forward/,
+)
+const closingWords = loose(
+  /saldo final|saldo al corte|saldo actual|saldo deudor total|saldo nuevo|nuevo saldo|closing balance|new balance|ending balance/,
+)
 
 // IMP-37: the labels of a statement's totals, at the start of their line. Like the
 // balance labels, they name what statements say in English and Spanish, never a bank.
-const chargesWords =
-  /^(?:total (?:de )?)?(?:cargos|compras|retiros|consumos)(?: (?:y|e) (?:compras|cargos|retiros|otros cargos))?(?: (?:del periodo|regulares|no a meses|a meses))*\b|^total (?:charges|purchases|debits|withdrawals)\b|^(?:purchases|withdrawals|charges|debits)(?: and (?:other )?(?:charges|debits|adjustments))?\b/
-const creditsWords =
-  /^(?:total (?:de )?)?(?:pagos y abonos|pagos y creditos|depositos y abonos|abonos|depositos|pagos|creditos)\b|^total (?:payments|credits|deposits)\b|^(?:payments|deposits|credits)(?: and (?:other )?(?:credits|additions))?\b/
+const chargesWords = loose(
+  /^(?:total (?:de )?)?(?:cargos|compras|retiros|consumos)(?: (?:y|e) (?:compras|cargos|retiros|otros cargos))?(?: (?:del periodo|regulares|no a meses|a meses))*\b|^total (?:charges|purchases|debits|withdrawals)\b|^(?:purchases|withdrawals|charges|debits)(?: and (?:other )?(?:charges|debits|adjustments))?\b/,
+)
+const creditsWords = loose(
+  /^(?:total (?:de )?)?(?:pagos y abonos|pagos y creditos|depositos y abonos|abonos|depositos|pagos|creditos)\b|^total (?:payments|credits|deposits)\b|^(?:payments|deposits|credits)(?: and (?:other )?(?:credits|additions))?\b/,
+)
 
 // IMP-09: how a statement thanks the person for a payment. Such a row is money in.
 const paidPhrases = [
@@ -565,7 +608,9 @@ export function readStatement(
         height: (bottom - top) / height,
       },
       unsure,
+      ...bandOf(row.line, left, right, width, height),
       fields,
+      ...blankOf(row.line.words, new Set(row.amounts.map((amount) => amount.word)), width),
       // Date and description come first in the table, then one cell per amount column.
       cells: [null, null, ...cellWords.map((words) => boxOf(words) ?? null)],
       ...(read.installment ? { installment: read.installment } : {}),
@@ -862,6 +907,37 @@ export function readBox(
     payee: read.payee,
     amount: amount?.text ?? null,
     installment: read.installment,
+  }
+}
+
+/** The blank stretch between a row's words and its first amount. */
+function blankOf(words: readonly TextWord[], amounts: ReadonlySet<TextWord>, width: number) {
+  const firstAmount = Math.min(...words.filter((word) => amounts.has(word)).map((word) => word.x))
+  const before = words.filter((word) => !amounts.has(word) && word.x < firstAmount)
+  if (before.length === 0 || !Number.isFinite(firstAmount)) return {}
+  const from = Math.max(...before.map((word) => word.x + word.width))
+  return from < firstAmount ? { blank: { from: from / width, to: firstAmount / width } } : {}
+}
+
+/** A row's band along the slant of a photo; nothing for a straight page. */
+function bandOf(line: Line, left: number, right: number, width: number, height: number) {
+  const slope = line.slope ?? 0
+  if (slope === 0) return {}
+  // Across the band its length grows by the slant; its middle rises with the slope.
+  const length = (right - left) * Math.sqrt(1 + slope * slope)
+  const across = (line.bottom - line.top) / Math.sqrt(1 + slope * slope)
+  const centerX = (left + right) / 2
+  const centerY = (line.top + line.bottom) / 2 + slope * (centerX - width / 2)
+  return {
+    band: {
+      box: {
+        x: (centerX - length / 2) / width,
+        y: (centerY - across / 2) / height,
+        width: length / width,
+        height: across / height,
+      },
+      angle: (Math.atan(slope) * 180) / Math.PI,
+    },
   }
 }
 

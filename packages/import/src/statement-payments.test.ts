@@ -96,6 +96,29 @@ describe('statement totals', () => {
     expect(table.facts?.balance?.value).toBe('1,800.00')
   })
 
+  it('IMP-37: reads the totals from a picture that lost a space or read a zero as "o"', () => {
+    const misread: Record<string, string> = {
+      '(-) Pagos y abonos': 'Pagosy abonos',
+      'Saldo anterior': 'Saldoanterior',
+    }
+    let first = true
+    const photo = {
+      ...card,
+      words: card.words.map((word) => {
+        if (misread[word.text]) return { ...word, text: misread[word.text] ?? word.text }
+        // The opening balance, the first "4,000.00" on the page, read with an "o".
+        if (word.text === '4,000.00' && first) {
+          first = false
+          return { ...word, text: '4,00o.00' }
+        }
+        return word
+      }),
+    }
+    const { table } = prepare([photo])
+    expect(table.facts?.credits?.minor).toBe(400_000)
+    expect(table.facts?.opening?.value).toBe('4,000.00')
+  })
+
   it('IMP-37: a line that says total is the total, whatever else the summary splits', () => {
     const { table } = prepare([
       page([

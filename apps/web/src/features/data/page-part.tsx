@@ -12,11 +12,19 @@ export type BoxTone = 'brand' | 'warning' | 'muted' | 'dashed'
 export interface PageBox {
   key: string
   box: Box
+  /** Degrees the box is turned about its centre, for a row on a slanted photo. */
+  angle?: number
   tone: BoxTone
   /** A small tag over its top left corner, such as "Date" or "In Mirador". */
   tag?: string
   /** `end` sets the tag just after the box, for small boxes stacked close together. */
   tagAt?: 'top' | 'end'
+  /**
+   * The blank stretch inside the box, from and to as shares of the page's width, such
+   * as between a row's payee and its amount. The tag sits there, on its own line, when
+   * it fits, so it never covers the line above.
+   */
+  tagIn?: { from: number; to: number }
   /** Shown stronger, as the one being looked at. */
   strong?: boolean
   onClick?: () => void
@@ -58,11 +66,13 @@ export function PagePart({
   // are often closer together than a tag is tall. That needs the drawn height in px.
   const frame = useRef<HTMLDivElement>(null)
   const [drawn, setDrawn] = useState(0)
+  const [across, setAcross] = useState(0)
   useEffect(() => {
     const element = frame.current
     if (!element) return
     const observer = new ResizeObserver(() => {
       setDrawn(element.clientHeight)
+      setAcross(element.clientWidth)
     })
     observer.observe(element)
     return () => {
@@ -92,6 +102,21 @@ export function PagePart({
       taken.push(top)
     }
   }
+  // A tag inside its box is 14 px tall, centred on the line, so it stays within the
+  // gap between lines. It is used only where its text fits in the blank stretch.
+  const insideHeight = 14
+  function fitsInside(item: PageBox) {
+    if (!item.tag || !item.tagIn || across === 0) return false
+    const room = ((item.tagIn.to - item.tagIn.from) / width) * across - 12
+    return item.tag.length * 5.6 + 8 <= room
+  }
+  // The middle of the line where the tag starts, which on a turned box is off its centre.
+  function insideMiddle(item: PageBox) {
+    const middle = item.box.y + item.box.height / 2
+    if (!item.angle || !item.tagIn) return middle
+    const along = item.tagIn.from - (item.box.x + item.box.width / 2)
+    return middle + Math.tan((item.angle * Math.PI) / 180) * along * (image.width / image.height)
+  }
   function fitsAfter(item: PageBox) {
     return item.tagAt === 'end' && item.box.x + item.box.width < x + width * 0.7
   }
@@ -115,21 +140,27 @@ export function PagePart({
       }}
     >
       {boxes.map((item) => {
-        const style = place(item.box)
+        const style = {
+          ...place(item.box),
+          ...(item.angle ? { transform: `rotate(${String(item.angle)}deg)` } : {}),
+        }
         const look = `absolute rounded-[3px] border-[1.5px] ${tones[item.tone]} ${item.strong ? 'border-2 shadow-[0_0_0_3px_color-mix(in_srgb,var(--tag)_22%,transparent)]' : ''}`
         // A box on the right half takes its tag on its right edge, so it stays on the page.
         const right = item.box.x + item.box.width / 2 > x + width * 0.6
-        const tag = item.tag && !endTags.has(item.key) && !dropped.has(item.key) && (
-          <span
-            className={`pointer-events-none absolute -top-[1.15rem] bg-(--tag) px-1 text-[0.625rem] leading-[1.125rem] font-semibold whitespace-nowrap text-on-brand ${
-              right
-                ? 'right-[-1.5px] rounded-t-[4px] rounded-bl-[4px]'
-                : 'left-[-1.5px] rounded-t-[4px] rounded-br-[4px]'
-            }`}
-          >
-            {item.tag}
-          </span>
-        )
+        const tag = item.tag &&
+          !endTags.has(item.key) &&
+          !dropped.has(item.key) &&
+          !fitsInside(item) && (
+            <span
+              className={`pointer-events-none absolute -top-[1.15rem] bg-(--tag) px-1 text-[0.625rem] leading-[1.125rem] font-semibold whitespace-nowrap text-on-brand ${
+                right
+                  ? 'right-[-1.5px] rounded-t-[4px] rounded-bl-[4px]'
+                  : 'left-[-1.5px] rounded-t-[4px] rounded-br-[4px]'
+              }`}
+            >
+              {item.tag}
+            </span>
+          )
         return item.onClick ? (
           <button
             key={item.key}
@@ -147,6 +178,22 @@ export function PagePart({
           </span>
         )
       })}
+      {boxes.map((item) =>
+        item.tagIn && fitsInside(item) ? (
+          <span
+            key={`${item.key}-in`}
+            aria-hidden
+            className="pointer-events-none absolute rounded-[4px] px-1 text-[0.625rem] leading-[0.875rem] font-semibold whitespace-nowrap text-on-brand"
+            style={{
+              left: `calc(${String(((item.tagIn.from - x) / width) * 100)}% + 6px)`,
+              top: `calc(${String(((insideMiddle(item) - y) / height) * 100)}% - ${String(insideHeight / 2)}px)`,
+              backgroundColor: tagColors[item.tone],
+            }}
+          >
+            {item.tag}
+          </span>
+        ) : null,
+      )}
       {boxes.map((item) => {
         const top = endTags.get(item.key)
         return top === undefined ? null : (

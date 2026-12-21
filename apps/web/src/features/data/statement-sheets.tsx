@@ -189,6 +189,7 @@ function CheckRowForm(props: ReviewProps & { item: PlannedRow; onClose: () => vo
           />
           <FieldRow
             label={t('data.statement.fields.payee')}
+            wide
             value={payee}
             maxLength={80}
             onChange={(event) => {
@@ -440,6 +441,7 @@ function AddRowForm(
             />
             <FieldRow
               label={t('data.statement.fields.payee')}
+              wide
               value={payee}
               maxLength={80}
               onChange={(event) => {
