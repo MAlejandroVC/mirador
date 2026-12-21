@@ -6,6 +6,7 @@ import {
   parseCsv,
   planRows,
   readRows,
+  sampleBalances,
   sampleRows,
   summarize,
 } from '@repo/import'
@@ -171,6 +172,26 @@ describe('sample data', () => {
       true,
     )
     expect(planned.filter((p) => p.status.kind === 'transfer').length).toBe(14 * 3 * 2)
+  })
+
+  it('WAL-26: every sample wallet has a believable balance at each month end', () => {
+    const names = { wallet: (key: string) => key, group: String, category: String, tag: String }
+    const rows = sampleRows('2026-12-21', names, 'MXN')
+    const months = [...new Set(rows.map((row) => (row.date ?? '').slice(0, 7)))]
+    for (const month of months) {
+      // A balance in the past is today's balance less everything that came after it.
+      const at = (wallet: keyof typeof sampleBalances) =>
+        sampleBalances[wallet] -
+        rows
+          .filter((row) => row.wallet === wallet && (row.date ?? '').slice(0, 7) > month)
+          .reduce((sum, row) => sum + (row.amount ?? 0) / 100, 0)
+      expect(at('checking'), month).toBeGreaterThan(0)
+      expect(at('cash'), month).toBeGreaterThan(0)
+      expect(at('savings'), month).toBeGreaterThan(0)
+      // A card is only ever owed on, and paid off each month.
+      expect(at('creditCard'), month).toBeLessThan(0)
+      expect(at('creditCard'), month).toBeGreaterThan(-30_000)
+    }
   })
 
   it('DAT-01, DAT-02: file names say which is the backup and which the export', () => {
